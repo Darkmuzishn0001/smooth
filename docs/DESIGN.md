@@ -71,8 +71,11 @@ Three things move on layers of their own, so that they never have to know about 
 
 - An island sits in a *carrier* (`compose/play.rs`) that takes it over the edge of the screen and back, as drawn (`Motion::reveal`,
   `Motion::hide`). They set out one after another, beginning at the pointer. A carrier that is called back halfway turns around where it is.
-- The island with the time keeps its buttons in sight when it turns into a panel (`views::Still::Button`). Each is a small page of its own, tied
-  to the edge of the glass, and the panel gets the room beside them. They spread as the glass gets wider, and what is above them slides past.
+- The buttons of the island with the time become the tabs of its panels (`views::Still::Button`, `compose::tabs`). Each is a small page of its own
+  with two faces: what it shows in the island, and its name. The name comes from below and pushes the other out at the top; when the panel closes it
+  goes back down. The selected one starts, the next ones follow 25 ms apart, and nothing shows outside the shape of the highlight. The selected tab
+  gets all the room that the names leave, so there is never a gap. The edges are expressions of the width of the glass, and fill it at every moment.
+  The panel gets the room beside the row, and what is above it slides past.
 - An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
   and hops.
 - The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.

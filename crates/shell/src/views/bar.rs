@@ -16,7 +16,7 @@ pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 /// Between the edge of an island and what is round in it, on every side: highlights and covers.
-const EDGE: f32 = 4.0;
+pub const EDGE: f32 = 4.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -74,7 +74,7 @@ struct Flow<'u, 'a, 'p> {
     c: Palette,
     x: f32,
     h: f32,
-    /// The panel that is open next to it.
+    /// The panel it has become.
     open: Option<&'u What>,
     /// Where its buttons are, and the only one to draw, if not all of them.
     parts: Vec<Part>,
@@ -85,6 +85,10 @@ struct Flow<'u, 'a, 'p> {
 pub struct Part {
     pub x: f32,
     pub w: f32,
+    /// What it says as a tab of the panel, how wide it has to be for that, and whether it is the selected one.
+    pub name: &'static str,
+    pub named: f32,
+    pub on: bool,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
@@ -140,21 +144,21 @@ pub fn draw(ui: &mut Ui, i: Island) {
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h, open: None, parts: vec![], only: None }, st, ctx, i);
 }
-/// The buttons of the island with the time, which stay while one of their panels is open.
-pub fn buttons(st: &State, sh: &Shared, ctx: Ctx) -> Vec<Part> {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: H, open: None, parts: vec![], only: None };
+/// The buttons of the island with the time, which become the tabs of their panels. `open` is what shows there.
+pub fn buttons(st: &State, sh: &Shared, ctx: Ctx, open: Option<&What>) -> Vec<Part> {
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: H, open, parts: vec![], only: None };
     island(&mut f, st, ctx, Island::Status);
     f.parts
 }
-/// The part of any further room that is left of button `i` out of `n`: they spread over all of it, from end to end.
-pub fn spread(i: usize, n: usize) -> f32 {
-    i as f32 / (n.max(2) - 1) as f32
+/// How wide a panel has to be for all the names.
+pub fn tabs(st: &State, sh: &Shared, ctx: Ctx) -> f32 {
+    buttons(st, sh, ctx, None).iter().map(|b| b.named).sum::<f32>() + EDGE * 2.0
 }
 /// Only one of them, in an area of its own.
-pub fn button(ui: &mut Ui, open: &What, i: usize) {
+pub fn button(ui: &mut Ui, i: usize) {
     let (st, ctx, c, sh) = (ui.st, ui.ctx, ui.c, ui.p.shared());
-    let Some(part) = buttons(st, sh, ctx).get(i).copied() else { return };
-    island(&mut Flow { ui: Some(ui), sh, c, x: -part.x, h: H, open: Some(open), parts: vec![], only: Some(i) }, st, ctx, Island::Status);
+    let Some(part) = buttons(st, sh, ctx, None).get(i).copied() else { return };
+    island(&mut Flow { ui: Some(ui), sh, c, x: -part.x, h: H, open: None, parts: vec![], only: Some(i) }, st, ctx, Island::Status);
 }
 
 /// What an island says, in words.
@@ -342,17 +346,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(EDGE);
-            let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
+            let chunk = |f: &mut Flow, label: &str, name: &'static str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
                 let hidden = if f.only.is_some_and(|i| i != f.parts.len()) { f.ui.take() } else { None };
-                if matches!((&act, f.open), (Act::Toggle(w), Some(o)) if w.same(o)) {
-                    // Its light goes under what is drawn, so find out how wide that is.
-                    let ui = f.ui.take();
-                    draw(f);
-                    let w = f.x - from + 18.0;
-                    (f.ui, f.x) = (ui, from);
-                    f.add(0.0, |ui, _| ui.p.fill(rect(from, EDGE, w, H - EDGE * 2.0), 16.0, c.glow));
-                }
+                let on = matches!((&act, f.open), (Act::Toggle(w), Some(o)) if w.same(o));
                 // The clickable area goes under what is drawn, so reserve it first.
                 f.gap(9.0);
                 draw(f);
@@ -364,17 +361,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
                 f.ui = f.ui.take().or(hidden);
-                f.parts.push(Part { x: from, w: r.w });
+                let named = f.sh.measure(name, 13.0, 600, None).0.ceil() + 1.0 + 9.0 * 2.0;
+                f.parts.push(Part { x: from, w: r.w, name, named, on });
             };
             if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                chunk(f, tr("Weather"), tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+            chunk(f, tr("Quick settings"), tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 if !st.in_use.microphone.is_empty() {
                     f.icon(g::MIC, 13.0, c.warn);
                     f.gap(7.0);
@@ -394,7 +392,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+            chunk(f, tr("Home"), tr("Brief"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);

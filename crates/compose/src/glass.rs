@@ -279,7 +279,7 @@ impl Glass {
         Ok(())
     }
     /// A formula in which `g` is the shape.
-    fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
+    pub(crate) fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
         let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(e)?;
         x.SetReferenceParameter(h!("g"), &self.props)?;
         Ok(x)
@@ -388,14 +388,6 @@ impl Glass {
         x.SetReferenceParameter(h!("g"), &self.props)?;
         x.SetReferenceParameter(h!("s"), &slide.props)?;
         v.StartAnimation(h!("Offset"), &x)
-    }
-
-    /// Tie something small to the edge the glass rests on: at `x` when the glass is `whole` wide, and from there it
-    /// gets the part `along` of what the glass is wider.
-    pub fn moor(&self, v: &ContainerVisual, (w, h): (f32, f32), x: f32, whole: f32, along: f32) -> Result<()> {
-        v.SetSize(Vector2 { X: w, Y: h })?;
-        let at = self.expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax + {x} + (g.w - {whole}) * {along}, g.py - {h} * g.ay, 0)")))?;
-        v.StartAnimation(h!("Offset"), &at)
     }
 
     /// Have something show only while the glass is large: not at all up to a height of `from`, and wholly from `to` on.
@@ -540,7 +532,7 @@ impl Glass {
 }
 
 /// Have the compositor do what `a` does from now on. `a` has just set out.
-fn start(c: &Compositor, props: &CompositionPropertySet, name: &HSTRING, a: &Moving, now: Instant) -> Result<()> {
+pub(crate) fn start(c: &Compositor, props: &CompositionPropertySet, name: &HSTRING, a: &Moving, now: Instant) -> Result<()> {
     if a.settled(now) {
         props.InsertScalar(name, a.target())?;
         return put(props, name, a.target());

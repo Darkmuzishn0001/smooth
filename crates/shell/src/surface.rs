@@ -6,6 +6,7 @@ use crate::views::{self, topic, Still};
 use smooth_compose::glass::{fade, go, scale, zoom, Slide};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
+use smooth_compose::tabs::{below, Tabs};
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
 use smooth_core::config::{Edge, Island};
@@ -233,6 +234,18 @@ pub enum Poke {
 pub const LEAP: f32 = 15.0;
 pub const STEP: f32 = 6.0;
 
+/// A button of an island that is a tab while that is a panel: what it shows and its name lie below each other on a
+/// strip, of which the shape of its highlight shows one.
+struct Tab {
+    strip: ContainerVisual,
+    name: Layer,
+    open: bool,
+    /// How the two are held in the middle: see `Tabs::center`.
+    mid: [Option<(f32, f32)>; 2],
+}
+/// The next tab follows so much later, beginning with the selected one.
+const STAGGER: Duration = Duration::from_millis(25);
+
 /// One content of the glass. Another panel is a new page fading in; another list under the
 /// same chrome keeps this page and cross-fades only the list.
 pub struct Page {
@@ -246,9 +259,11 @@ pub struct Page {
     part: Option<Still>,
     /// Where the buttons of the island are, if this is a panel that has them.
     row: Option<Rect>,
-    /// What stays may be smaller than the page: where it begins there, and how it is moored to the glass.
+    /// What stays may be smaller than the page: where it begins there.
     at: (f32, f32),
-    moor: Option<(f32, f32, f32)>,
+    /// The buttons among what stays are tabs, and this is one of them.
+    tabs: Option<Tabs>,
+    tab: Option<Tab>,
     /// What stays when another page of the same panel takes the place of this one, which then gets it.
     still: Vec<Page>,
     /// Stands in for all of it on the way out.
@@ -297,7 +312,8 @@ impl Page {
             part: None,
             row: None,
             at: (0.0, 0.0),
-            moor: None,
+            tabs: None,
+            tab: None,
             still: vec![],
             picture: None,
             chrome,
@@ -332,24 +348,31 @@ impl Page {
         Ok(())
     }
 
+    fn resize(&mut self, p: Rect) -> bool {
+        if (p.w, p.h) == (self.size.w, self.size.h) {
+            return false;
+        }
+        self.size = p;
+        // These are as large as the page.
+        for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
+            self.drop_part(&f.visual);
+        }
+        true
+    }
     /// `at`: the glass' target in units of the interface. `swap`: another list under the same
     /// chrome, so the list cross-fades and starts at its top, however alike the two lists are.
     fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect, swap: bool) -> Result<()> {
         let k = cx.scale;
         let p = px(at, k);
-        if (p.w, p.h) != (self.size.w, self.size.h) {
-            self.size = p;
-            self.tie(glass)?;
-            // These are as large as the page.
-            for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
-                self.drop_part(&f.visual);
-            }
+        if self.resize(p) {
+            glass.pin(&self.root, p.w, p.h, &self.slide)?;
+            glass.pin(&self.above, p.w, p.h, &self.slide)?;
         }
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
             let mut ui = Ui::new(p, cx.st, cx.ctx);
             match self.part {
-                Some(part) => views::draw_still(&mut ui, part, w),
+                Some(part) => views::draw_still(&mut ui, part),
                 None => {
                     if let Some(r) = self.row {
                         ui.p.room = if r.y > 0.0 { rect(0.0, 0.0, at.w, r.y) } else { rect(0.0, r.h, at.w, at.h - r.h) };
@@ -409,48 +432,128 @@ impl Page {
         if self.part.is_some() {
             return Ok(());
         }
-        let k = cx.scale;
         let parts = views::still(cx.st, &cx.gfx.shared, cx.ctx, w, self.row.is_some());
         for s in self.still.drain(parts.len().min(self.still.len())..) {
             s.remove(glass);
         }
         let strip = self.row.unwrap_or(rect(0.0, 0.0, at.w, at.h));
-        let buttons = if matches!(parts[..], [Still::Button(_), ..]) { views::bar::buttons(cx.st, &cx.gfx.shared, cx.ctx) } else { vec![] };
+        let places = if matches!(parts[..], [Still::Button(_), ..]) { self.tabs(cx, glass, w, at.w)? } else { vec![] };
         for (i, part) in parts.iter().enumerate() {
             if self.still.len() == i {
                 self.still.push(Page { part: Some(*part), ..Page::new(cx, glass)? });
             }
             let s = &mut self.still[i];
-            let mut place = strip;
-            if let Some(b) = buttons.get(i) {
-                // As wide as the island is without a panel, and the room it has beyond that.
-                let all = px(at, k).w;
-                let whole = if self.row.is_some() { (views::bar::size(cx.st, &cx.gfx.shared, cx.ctx, Island::Status).0 * k).round() } else { all };
-                let (more, part) = ((all - whole).max(0.0), views::bar::spread(i, buttons.len()));
-                // It ends on a whole pixel.
-                let along = if more > 0.0 { (more * part).round() / more } else { part };
-                let x = (b.x * k).round();
-                place = rect((x + more * along) / k, strip.y, b.w, strip.h);
-                if s.moor.replace((x, whole, along)) != Some((x, whole, along)) {
-                    s.tie(glass)?;
-                }
+            let place = places.get(i).map_or(strip, |p| p.1);
+            s.at = (place.x, strip.y);
+            match (&self.tabs, places.get(i)) {
+                (Some(t), Some(b)) => s.tab(cx, glass, t, b.0, place.w, self.row.is_some())?,
+                _ => s.paint(cx, glass, w, rect(0.0, 0.0, place.w, place.h), false)?,
             }
-            s.at = (place.x, place.y);
-            s.paint(cx, glass, w, rect(0.0, 0.0, place.w, place.h), false)?;
-            self.out.spots.extend(s.out.spots.iter().cloned().map(|b| Spot { r: b.r.offset(place.x, place.y), ..b }));
+            self.out.spots.extend(s.out.spots.iter().cloned().map(|b| Spot { r: b.r.offset(place.x, strip.y), ..b }));
             self.out.edits.extend(s.out.edits.iter().cloned());
             self.out.caret = self.out.caret.or(s.out.caret);
         }
         Ok(())
     }
-
-    /// Tie it to the glass.
-    fn tie(&self, glass: &Glass) -> Result<()> {
-        let (w, h) = (self.size.w, self.size.h);
-        [&self.root, &self.above].into_iter().try_for_each(|v| match self.moor {
-            Some((x, whole, along)) => glass.moor(v, (w, h), x, whole, along),
-            None => glass.pin(v, w, h, &self.slide),
-        })
+    /// Send the edges of the tabs where they belong, and say where that is. The glass is `wide`.
+    fn tabs(&mut self, cx: &Cx, glass: &Glass, w: &What, wide: f32) -> Result<Vec<(views::bar::Part, Rect)>> {
+        let (k, sh) = (cx.scale, &cx.gfx.shared);
+        let open = self.row.is_some();
+        let all = views::bar::buttons(cx.st, sh, cx.ctx, open.then_some(w));
+        // Everything begins and ends on a whole pixel.
+        let (edge, wide) = ((views::bar::EDGE * k).round(), (wide * k).round());
+        let mut x = 0.0;
+        let ends: Vec<f32> = (1..=all.len())
+            .map(|i| {
+                x += (all[i - 1].named * k).ceil();
+                match all.get(i) {
+                    _ if open => x,
+                    Some(b) => (b.x * k).round() - edge,
+                    None => wide - edge * 2.0,
+                }
+            })
+            .collect();
+        let mut how = cx.motion.switch();
+        if self.tabs.as_ref().is_none_or(|t| t.len() != all.len()) {
+            for s in self.still.drain(..) {
+                s.remove(glass);
+            }
+            let new = Tabs::new(cx.gfx, glass, all.len(), (views::bar::H * k).round(), edge, cx.st.pal.glow)?;
+            glass.content.Children()?.InsertAtTop(&new.light)?;
+            if let Some(old) = self.tabs.replace(new) {
+                self.drop_part(&old.light);
+            }
+            how = Path::Jump;
+        }
+        let t = self.tabs.as_mut().unwrap();
+        let on = all.iter().position(|b| b.on);
+        if open {
+            t.light.SetIsVisible(on.is_some())?;
+        }
+        t.go(glass, &ends, on.unwrap_or(t.at), how)?;
+        let room = wide - edge * 2.0 - ends.last().unwrap_or(&0.0);
+        let x = |i: usize| edge + if i == 0 { 0.0 } else { ends[i - 1] } + if i > t.at { room } else { 0.0 };
+        Ok(all.into_iter().enumerate().map(|(i, b)| (b, rect(x(i) / k, 0.0, (x(i + 1) - x(i)) / k, views::bar::H))).collect())
+    }
+    /// Paint both faces of a tab, what it shows in the island and its name, and have the right one in sight.
+    /// The name comes from below and pushes the other out at the top. When the panel closes, it goes back down.
+    fn tab(&mut self, cx: &Cx, glass: &Glass, t: &Tabs, b: views::bar::Part, wide: f32, open: bool) -> Result<()> {
+        let k = cx.scale;
+        let high = views::bar::H;
+        let Some(Still::Button(i)) = self.part else { return Ok(()) };
+        self.resize(px(rect(0.0, 0.0, wide, high), k));
+        let far = ((high - views::bar::EDGE * 2.0) * k).round();
+        let fresh = self.tab.is_none();
+        if fresh {
+            let (strip, name) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
+            self.drop_part(&self.chrome.visual);
+            strip.Children()?.InsertAtTop(&self.chrome.visual)?;
+            strip.Children()?.InsertAtTop(&name.visual)?;
+            below(&name.visual, far)?;
+            self.root.Children()?.InsertAtBottom(&strip)?;
+            self.slide.carries(&strip)?;
+            t.hold(glass, &self.root, i, true)?;
+            t.hold(glass, &self.above, i, false)?;
+            self.tab = Some(Tab { strip, name, open, mid: [None; 2] });
+        }
+        let mut out = Out::default();
+        self.chrome.paint(b.w, high, k, |p| {
+            let mut ui = Ui::new(p, cx.st, cx.ctx);
+            views::draw_still(&mut ui, Still::Button(i));
+            out = ui.out;
+        })?;
+        // All of the tab can be clicked.
+        out.spots.iter_mut().for_each(|s| s.r = rect(0.0, s.r.y, wide, s.r.h));
+        self.out = out;
+        let f = self.tab.as_mut().unwrap();
+        f.name.paint(b.named, high, k, |p| {
+            let a = p.area();
+            Ui::new(p, cx.st, cx.ctx).center(b.name, a, 13.0, 600, cx.st.pal.text)
+        })?;
+        // Each is exactly in the middle when it is the one to be seen.
+        for (n, (v, own, seen)) in [(&self.chrome.visual, b.w, !open), (&f.name.visual, b.named, open)].into_iter().enumerate() {
+            if !seen && !fresh {
+                continue;
+            }
+            let room = if seen { self.size.w } else { (own * k).ceil() };
+            let at = (room, ((room - v.Size()?.X) / 2.0).round());
+            if f.mid[n].replace(at) != Some(at) {
+                t.center(glass, v, i, at.0, at.1)?;
+            }
+        }
+        if fresh || f.open != open {
+            f.open = open;
+            let (how, after) = if fresh { (Path::Jump, Duration::ZERO) } else { (cx.motion.switch(), STAGGER * i.abs_diff(t.at) as u32) };
+            self.slide.go(Instant::now(), (0.0, if open { -far } else { 0.0 }), how, after)?;
+        }
+        Ok(())
+    }
+    /// What it paints on that is not above everything.
+    fn face(&self) -> Result<Visual> {
+        match &self.tab {
+            Some(t) => t.strip.cast(),
+            None => self.chrome.visual.cast(),
+        }
     }
     /// Which of the things that stay a place is in, and its number there.
     fn in_still(&self, p: Place) -> Option<(usize, Place)> {
@@ -723,7 +826,7 @@ impl Page {
         // Above what is painted, below what moves.
         let (host, above, x, y): (_, Visual, _, _) = match (p, &self.body) {
             (Place::Body(_), Some(b)) => (b.scroller.clone(), b.hover.visual.cast()?, x - b.area.x, y - b.area.y + b.scroll),
-            _ => (self.root.clone(), self.chrome.visual.cast()?, x, y),
+            _ => (self.root.clone(), self.face()?, x, y),
         };
         let v = play::bloom(cx.gfx, px(r, k), q * k, (x * k, y * k), light, time)?;
         host.Children()?.InsertAbove(&v, &above)?;
@@ -809,7 +912,7 @@ impl Page {
                     if hug.is_some() {
                         f = f.magnified(cx.lens, views::bar::growth(cx.st, k), (views::bar::HUG * k).round(), self.size.h)?;
                     }
-                    self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
+                    self.root.Children()?.InsertAbove(&f.visual, &self.face()?)?;
                     self.hover = Some(f);
                 }
                 let f = self.hover.as_ref().unwrap();
@@ -887,7 +990,7 @@ impl Page {
     /// All that belongs to it on the glass.
     fn layers(&self) -> Vec<&ContainerVisual> {
         let own = [&self.root, &self.above];
-        own.into_iter().chain(self.still.iter().flat_map(|s| [&s.root, &s.above])).collect()
+        own.into_iter().chain(self.tabs.iter().map(|t| &t.light)).chain(self.still.iter().flat_map(|s| [&s.root, &s.above])).collect()
     }
     fn leave(&self, time: Duration) -> Result<()> {
         self.layers().into_iter().try_for_each(|v| fade(v, None, 0.0, time, Duration::ZERO))
@@ -1074,6 +1177,7 @@ impl Surface {
             let kept = if same && (!other || matches!(still[..], [Still::Button(_), ..])) { std::mem::take(&mut self.page.still) } else { vec![] };
             let stays = !kept.is_empty();
             next.still = kept;
+            next.tabs = self.page.tabs.take_if(|_| stays);
             next.paint(cx, &self.glass, what, r, false)?;
             if let Some(t) = turn {
                 self.turn(cx.gfx, before, next, stays, t)?;

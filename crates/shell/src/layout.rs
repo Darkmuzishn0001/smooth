@@ -142,13 +142,10 @@ mod tests {
                     let r = status(islands(&st, &sh, &mut ctx, Some((Island::Status, size))));
                     let row = strip(r, edge);
                     assert_eq!((r.y + row.y, row.w, row.h), (was.y, r.w, was.h), "{what:?} {edge:?} {before}");
-                    // From end to end, as far from both as before.
-                    let all = bar::buttons(&st, &sh, ctx);
-                    let x = |i: usize| all[i].x + (r.w - was.w) * bar::spread(i, all.len());
-                    let last = all.len() - 1;
-                    assert_eq!(x(0), all[0].x);
-                    assert!((r.w - x(last) - all[last].w - x(0)).abs() < 1.0);
-                    assert!((0..last).all(|i| x(i) + all[i].w <= x(i + 1)));
+                    // There is room for all the names. Without weather there is no button for it either.
+                    assert!(bar::tabs(&st, &sh, ctx) <= r.w);
+                    let on = bar::buttons(&st, &sh, ctx, Some(&what)).iter().filter(|b| b.on).count();
+                    assert_eq!(on, (what != What::Weather) as usize);
                 }
             }
         }
