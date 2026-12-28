@@ -75,6 +75,7 @@ Three things move on layers of their own, so that they never have to know about 
   with two faces: what it shows in the island, and its name. The name comes from below and pushes the other out at the top; when the panel closes it
   goes back down. The selected one starts, the next ones follow 25 ms apart, and nothing shows outside the shape of the highlight. The selected tab
   gets all the room that the names leave, so there is never a gap. The edges are expressions of the width of the glass, and fill it at every moment.
+  Every tab has a light of its own, which fades where it is and never moves on to the next one. The selected tab is not lit again when pointed at.
   The panel gets the room beside the row, and what is above it slides past.
 - An app icon is two visuals. The outer one glides along the bar and grows under the pointer, by an expression; the inner one is squashed by a click
   and hops.

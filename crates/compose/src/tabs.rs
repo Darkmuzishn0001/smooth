@@ -24,9 +24,7 @@ pub struct Tabs {
     marks: CompositionPropertySet,
     ends: Vec<Moving>,
     shares: Vec<Moving>,
-    /// Lies under the selected one.
-    pub light: ContainerVisual,
-    /// Which one that is, or was last.
+    /// The selected one, or the one that was last.
     pub at: usize,
     /// Their height with the space around them, and that space, in pixels.
     high: f32,
@@ -34,7 +32,7 @@ pub struct Tabs {
 }
 
 impl Tabs {
-    pub fn new(gfx: &Gfx, glass: &Glass, n: usize, high: f32, edge: f32, col: Color) -> Result<Tabs> {
+    pub fn new(gfx: &Gfx, glass: &Glass, n: usize, high: f32, edge: f32) -> Result<Tabs> {
         let c = &gfx.compositor;
         let (parts, marks) = (c.CreatePropertySet()?, c.CreatePropertySet()?);
         for i in 0..n {
@@ -52,20 +50,7 @@ impl Tabs {
             x.SetReferenceParameter(h!("p"), &parts)?;
             marks.StartAnimation(&name('m', i), &x)?;
         }
-        let light = c.CreateContainerVisual()?;
-        let t = Tabs { parts, marks, ends: vec![Moving::new(0.0); n], shares: vec![Moving::new(0.0); n], light, at: 0, high, edge };
-        let v = c.CreateSpriteVisual()?;
-        v.SetBrush(&c.CreateColorBrushWithColor(crate::glass::ui_color(col))?)?;
-        v.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
-        t.light.Children()?.InsertAtTop(&v)?;
-        let sum = |f: &dyn Fn(usize) -> String| (0..n).map(|i| format!("p.s{i} / {WHOLE} * ({})", f(i))).collect::<Vec<_>>().join(" + ");
-        let (left, wide) = (sum(&|i| format!("m.m{i}")), sum(&|i| format!("m.m{} - m.m{i}", i + 1)));
-        t.light.StartAnimation(h!("Offset"), &t.expr(glass, &format!("Vector3(g.px - g.w * g.ax + {left}, g.py - {high} * g.ay, 0)"))?)?;
-        t.light.SetClip(&t.shape(glass, &wide)?)?;
-        t.light.StartAnimation(h!("Size"), &t.expr(glass, &format!("Vector2(Max({wide}, 0), {high})"))?)?;
-        // It is only there while there is a panel.
-        glass.show_from(&t.light, high * 1.2, high * 3.0)?;
-        Ok(t)
+        Ok(Tabs { parts, marks, ends: vec![Moving::new(0.0); n], shares: vec![Moving::new(0.0); n], at: 0, high, edge })
     }
     #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {
@@ -80,7 +65,7 @@ impl Tabs {
     }
     /// As a highlight is: round, and `edge` away from the glass.
     fn shape(&self, glass: &Glass, wide: &str) -> Result<CompositionGeometricClip> {
-        let c = self.light.Compositor()?;
+        let c = self.parts.Compositor()?;
         let (g, h) = (c.CreateRoundedRectangleGeometry()?, self.high - self.edge * 2.0);
         g.SetOffset(Vector2 { X: 0.0, Y: self.edge })?;
         g.SetCornerRadius(Vector2 { X: h / 2.0, Y: h / 2.0 })?;
@@ -90,7 +75,7 @@ impl Tabs {
 
     /// `ends`: where each one ends without any further room, in pixels from the first. `at`: the one that gets that.
     pub fn go(&mut self, glass: &Glass, ends: &[f32], at: usize, how: Path) -> Result<()> {
-        let (now, c) = (Instant::now(), self.light.Compositor()?);
+        let (now, c) = (Instant::now(), self.parts.Compositor()?);
         let room = glass.shape(now).rect.w - self.edge * 2.0 - self.ends.last().map_or(0.0, |e| e.value(now));
         // Nobody sees who gets the room while there is none.
         let share = if room < 1.0 { Path::Jump } else { how };
@@ -113,6 +98,16 @@ impl Tabs {
             v.SetClip(&self.shape(glass, &format!("m.m{} - m.m{i}", i + 1))?)?;
         }
         Ok(())
+    }
+    /// A light in `v`, which holds tab `i`, as large as that is at every moment. It is not to be seen yet.
+    pub fn light(&self, glass: &Glass, v: &ContainerVisual, i: usize, col: Color) -> Result<SpriteVisual> {
+        let c = self.parts.Compositor()?;
+        let l = c.CreateSpriteVisual()?;
+        l.SetBrush(&c.CreateColorBrushWithColor(crate::glass::ui_color(col))?)?;
+        l.StartAnimation(h!("Size"), &self.expr(glass, &format!("Vector2(Max(m.m{} - m.m{i}, 0), {})", i + 1, self.high))?)?;
+        l.SetOpacity(0.0)?;
+        v.Children()?.InsertAtBottom(&l)?;
+        Ok(l)
     }
     /// Keep something in the middle of tab `i`: it begins at `x` when that is `wide`.
     pub fn center(&self, glass: &Glass, v: &SpriteVisual, i: usize, wide: f32, x: f32) -> Result<()> {

@@ -240,6 +240,9 @@ struct Tab {
     strip: ContainerVisual,
     name: Layer,
     open: bool,
+    /// Under both, for as long as it is the selected one.
+    light: SpriteVisual,
+    on: bool,
     /// How the two are held in the middle: see `Tabs::center`.
     mid: [Option<(f32, f32)>; 2],
 }
@@ -478,19 +481,11 @@ impl Page {
             for s in self.still.drain(..) {
                 s.remove(glass);
             }
-            let new = Tabs::new(cx.gfx, glass, all.len(), (views::bar::H * k).round(), edge, cx.st.pal.glow)?;
-            glass.content.Children()?.InsertAtTop(&new.light)?;
-            if let Some(old) = self.tabs.replace(new) {
-                self.drop_part(&old.light);
-            }
+            self.tabs = Some(Tabs::new(cx.gfx, glass, all.len(), (views::bar::H * k).round(), edge)?);
             how = Path::Jump;
         }
         let t = self.tabs.as_mut().unwrap();
-        let on = all.iter().position(|b| b.on);
-        if open {
-            t.light.SetIsVisible(on.is_some())?;
-        }
-        t.go(glass, &ends, on.unwrap_or(t.at), how)?;
+        t.go(glass, &ends, all.iter().position(|b| b.on).unwrap_or(t.at), how)?;
         let room = wide - edge * 2.0 - ends.last().unwrap_or(&0.0);
         let x = |i: usize| edge + if i == 0 { 0.0 } else { ends[i - 1] } + if i > t.at { room } else { 0.0 };
         Ok(all.into_iter().enumerate().map(|(i, b)| (b, rect(x(i) / k, 0.0, (x(i + 1) - x(i)) / k, views::bar::H))).collect())
@@ -501,6 +496,8 @@ impl Page {
         let k = cx.scale;
         let high = views::bar::H;
         let Some(Still::Button(i)) = self.part else { return Ok(()) };
+        // Before that takes it away.
+        let hovered = self.hover.as_ref().is_some_and(|f| f.at().is_some());
         self.resize(px(rect(0.0, 0.0, wide, high), k));
         let far = ((high - views::bar::EDGE * 2.0) * k).round();
         let fresh = self.tab.is_none();
@@ -514,7 +511,8 @@ impl Page {
             self.slide.carries(&strip)?;
             t.hold(glass, &self.root, i, true)?;
             t.hold(glass, &self.above, i, false)?;
-            self.tab = Some(Tab { strip, name, open, mid: [None; 2] });
+            let light = t.light(glass, &self.root, i, cx.st.pal.glow)?;
+            self.tab = Some(Tab { strip, name, open, light, on: false, mid: [None; 2] });
         }
         let mut out = Out::default();
         self.chrome.paint(b.w, high, k, |p| {
@@ -525,6 +523,9 @@ impl Page {
         // All of the tab can be clicked.
         out.spots.iter_mut().for_each(|s| s.r = rect(0.0, s.r.y, wide, s.r.h));
         self.out = out;
+        if let Some(h) = self.hover.take_if(|_| b.on) {
+            self.drop_part(&h.visual);
+        }
         let f = self.tab.as_mut().unwrap();
         f.name.paint(b.named, high, k, |p| {
             let a = p.area();
@@ -540,6 +541,12 @@ impl Page {
             if f.mid[n].replace(at) != Some(at) {
                 t.center(glass, v, i, at.0, at.1)?;
             }
+        }
+        if f.on != b.on {
+            f.on = b.on;
+            // It stays in its tab and goes while that shrinks. One that is pointed at has the same light already, which only changes its name.
+            let time = if b.on && hovered { Duration::ZERO } else { cx.motion.content_in() * 2 };
+            fade(&f.light, None, b.on as u8 as f32, time, Duration::ZERO)?;
         }
         if fresh || f.open != open {
             f.open = open;
@@ -898,7 +905,8 @@ impl Page {
         for (n, s) in self.still.iter_mut().enumerate() {
             s.hover(cx, inner.filter(|i| i.0 == n).map(|i| i.1))?;
         }
-        let p = p.filter(|_| inner.is_none());
+        // A selected tab is as light as it gets.
+        let p = p.filter(|_| inner.is_none() && !self.tab.as_ref().is_some_and(|t| t.on));
         let k = cx.scale;
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.hug.unwrap_or(s.r), s.glow?))));
         let hug = p.and_then(|p| self.spot(p)?.hug).filter(|_| cx.st.cfg.bar.magnify && !cx.motion.reduced);
@@ -990,7 +998,7 @@ impl Page {
     /// All that belongs to it on the glass.
     fn layers(&self) -> Vec<&ContainerVisual> {
         let own = [&self.root, &self.above];
-        own.into_iter().chain(self.tabs.iter().map(|t| &t.light)).chain(self.still.iter().flat_map(|s| [&s.root, &s.above])).collect()
+        own.into_iter().chain(self.still.iter().flat_map(|s| [&s.root, &s.above])).collect()
     }
     fn leave(&self, time: Duration) -> Result<()> {
         self.layers().into_iter().try_for_each(|v| fade(v, None, 0.0, time, Duration::ZERO))
