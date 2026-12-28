@@ -566,6 +566,19 @@ pub fn fade(v: &impl Interface, from: Option<f32>, to: f32, time: Duration, dela
     v.StartAnimation(h!("Opacity"), &a)
 }
 
+/// The same all the way, for what is to be seen going. The quick start of `fade` leaves next to nothing after a quarter of its time.
+pub fn dim(v: &impl Interface, to: f32, time: Duration) -> Result<()> {
+    if time.is_zero() {
+        return fade(v, None, to, time, Duration::ZERO);
+    }
+    let v: Visual = v.cast()?;
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    a.InsertKeyFrameWithEasingFunction(1.0, to, &c.CreateLinearEasingFunction()?)?;
+    a.SetDuration(span(time))?;
+    v.StartAnimation(h!("Opacity"), &a)
+}
+
 /// Both sides of a visual's size, each animated on its own: other movements touch only one of them.
 const SIDES: [&HSTRING; 2] = [h!("Scale.X"), h!("Scale.Y")];
 

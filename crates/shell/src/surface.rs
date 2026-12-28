@@ -3,7 +3,7 @@
 use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, sunk, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views::{self, topic, Still};
-use smooth_compose::glass::{fade, go, scale, zoom, Slide};
+use smooth_compose::glass::{dim, fade, go, scale, zoom, Slide};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::tabs::{below, Tabs};
@@ -240,11 +240,25 @@ struct Tab {
     strip: ContainerVisual,
     name: Layer,
     open: bool,
-    /// Under both, for as long as it is the selected one.
+    /// Under both, for as long as it is the selected one or pointed at.
     light: SpriteVisual,
     on: bool,
+    pointed: bool,
     /// How the two are held in the middle: see `Tabs::center`.
     mid: [Option<(f32, f32)>; 2],
+}
+impl Tab {
+    /// There is one light for both, so they never lie over each other.
+    fn shine(&mut self, m: Motion, on: bool, pointed: bool) -> Result<()> {
+        let (was, chosen) = (self.on || self.pointed, on != self.on);
+        (self.on, self.pointed) = (on, pointed);
+        match on || pointed {
+            now if now == was => Ok(()),
+            // It is to be seen going while the tab shrinks.
+            false if chosen => dim(&self.light, 0.0, m.switch().time()),
+            now => fade(&self.light, None, now as u8 as f32, m.content_in().mul_f32(if chosen { 2.0 } else { 0.6 }), Duration::ZERO),
+        }
+    }
 }
 /// The next tab follows so much later, beginning with the selected one.
 const STAGGER: Duration = Duration::from_millis(25);
@@ -496,8 +510,6 @@ impl Page {
         let k = cx.scale;
         let high = views::bar::H;
         let Some(Still::Button(i)) = self.part else { return Ok(()) };
-        // Before that takes it away.
-        let hovered = self.hover.as_ref().is_some_and(|f| f.at().is_some());
         self.resize(px(rect(0.0, 0.0, wide, high), k));
         let far = ((high - views::bar::EDGE * 2.0) * k).round();
         let fresh = self.tab.is_none();
@@ -512,7 +524,7 @@ impl Page {
             t.hold(glass, &self.root, i, true)?;
             t.hold(glass, &self.above, i, false)?;
             let light = t.light(glass, &self.root, i, cx.st.pal.glow)?;
-            self.tab = Some(Tab { strip, name, open, light, on: false, mid: [None; 2] });
+            self.tab = Some(Tab { strip, name, open, light, on: false, pointed: false, mid: [None; 2] });
         }
         let mut out = Out::default();
         self.chrome.paint(b.w, high, k, |p| {
@@ -523,9 +535,6 @@ impl Page {
         // All of the tab can be clicked.
         out.spots.iter_mut().for_each(|s| s.r = rect(0.0, s.r.y, wide, s.r.h));
         self.out = out;
-        if let Some(h) = self.hover.take_if(|_| b.on) {
-            self.drop_part(&h.visual);
-        }
         let f = self.tab.as_mut().unwrap();
         f.name.paint(b.named, high, k, |p| {
             let a = p.area();
@@ -542,12 +551,7 @@ impl Page {
                 t.center(glass, v, i, at.0, at.1)?;
             }
         }
-        if f.on != b.on {
-            f.on = b.on;
-            // It stays in its tab and goes while that shrinks. One that is pointed at has the same light already, which only changes its name.
-            let time = if b.on && hovered { Duration::ZERO } else { cx.motion.content_in() * 2 };
-            fade(&f.light, None, b.on as u8 as f32, time, Duration::ZERO)?;
-        }
+        f.shine(cx.motion, b.on, f.pointed)?;
         if fresh || f.open != open {
             f.open = open;
             let (how, after) = if fresh { (Path::Jump, Duration::ZERO) } else { (cx.motion.switch(), STAGGER * i.abs_diff(t.at) as u32) };
@@ -905,8 +909,10 @@ impl Page {
         for (n, s) in self.still.iter_mut().enumerate() {
             s.hover(cx, inner.filter(|i| i.0 == n).map(|i| i.1))?;
         }
-        // A selected tab is as light as it gets.
-        let p = p.filter(|_| inner.is_none() && !self.tab.as_ref().is_some_and(|t| t.on));
+        let p = p.filter(|_| inner.is_none());
+        if let Some(t) = &mut self.tab {
+            return t.shine(cx.motion, t.on, p.is_some());
+        }
         let k = cx.scale;
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.hug.unwrap_or(s.r), s.glow?))));
         let hug = p.and_then(|p| self.spot(p)?.hug).filter(|_| cx.st.cfg.bar.magnify && !cx.motion.reduced);
