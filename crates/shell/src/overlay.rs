@@ -298,10 +298,9 @@ impl Overlay {
             Some(b) => {
                 let l = self.gfx.layer()?;
                 l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
-                l.stretch()?;
-                let brush = l.brush().cast()?;
+                let picture = l.brush().Surface()?;
                 self.wall = Some(l);
-                Backdrop::Wallpaper(brush)
+                Backdrop::Wallpaper(picture, (b.w as f32, b.h as f32))
             }
             None => Backdrop::Live,
         };

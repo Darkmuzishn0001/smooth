@@ -50,6 +50,9 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+Backdrop and tint are one brush. As two layers each would have a smooth edge of its own, and something bright behind the glass would shine
+through between them, as a ragged line.
+
 ## Movement
 
 How an island opens and closes was drawn, and `motion/drawn.rs` has the keys and handles of that drawing, with a spring and without. A longer way takes the same
