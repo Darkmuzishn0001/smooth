@@ -955,12 +955,17 @@ impl Turn {
         let path = if from.0 != 0.0 { m.switch() } else { m.slide().into() };
         (path != Path::Jump).then_some(Turn { from, path })
     }
+    /// Something new in the same island: it comes from below, and what was there goes out at the top.
+    pub fn news(m: Motion) -> Option<Turn> {
+        let path = m.switch();
+        (path != Path::Jump).then_some(Turn { from: (0.0, 1.0), path })
+    }
 }
 
 struct Old {
     what: What,
     /// See `views::Key`.
-    at: i32,
+    shell: String,
     page: Page,
     until: Instant,
 }
@@ -1019,6 +1024,10 @@ impl Surface {
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: if self.row.is_some() { 24.0 } else { views::radius(&self.what, r.h) } * cx.scale }
     }
+    /// Whether showing `what` turns the page, although it is the same island or panel.
+    pub fn has_news(&self, cx: &Cx, what: &What) -> bool {
+        self.what == *what && views::change(&self.key, &views::key(cx.st, cx.ctx.monitor, what)) == views::Change::Page
+    }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, springs: impl Into<Pair>, turn: Option<Turn>) -> Result<()> {
         self.page.row = self.row;
@@ -1029,13 +1038,13 @@ impl Surface {
         if change == views::Change::InPlace && other && !views::flows(&self.what, what) {
             change = views::Change::Page;
         }
-        let before = (std::mem::replace(&mut self.what, what.clone()), self.key.at);
+        let before = (std::mem::replace(&mut self.what, what.clone()), self.key.shell.clone());
         // Pages of the same panel lie next to each other.
         let aside = (key.at - self.key.at).signum() as f32;
         let turn = turn.or_else(|| Turn::new(cx.motion, (aside, 0.0)).filter(|_| !other && aside != 0.0));
         // The glass goes along with what is in it.
         let springs = match turn {
-            Some(t) if t.from.0 != 0.0 && change == views::Change::Page => t.path.into(),
+            Some(t) if matches!(t.path, Path::Drawn { .. }) && change == views::Change::Page => t.path.into(),
             _ => springs.into(),
         };
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
@@ -1088,7 +1097,7 @@ impl Surface {
             }
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
-            self.old.push(Old { what: before.0, at: before.1, page: was, until: Instant::now() + out });
+            self.old.push(Old { what: before.0, shell: before.1, page: was, until: Instant::now() + out });
         } else if self.slides && !sized && !other && dirty & topics & (topic::EDIT | topic::VIEW | topic::SEARCH) == 0 {
             // Painting takes longer than a frame. What nobody waits for can come after the slide.
             self.owed |= dirty & topics;
@@ -1117,11 +1126,11 @@ impl Surface {
     /// All pages hang together like a strip of film. The next one is put at the end of it, and the whole
     /// strip moves until that one is in its place. Turning round halfway needs nothing special then.
     /// `stays`: what stays was there before, and is not part of it.
-    fn turn(&mut self, gfx: &Gfx, before: (What, i32), mut next: Page, stays: bool, t: Turn) -> Result<()> {
+    fn turn(&mut self, gfx: &Gfx, before: (What, String), mut next: Page, stays: bool, t: Turn) -> Result<()> {
         let now = Instant::now();
         let (dx, dy) = t.from;
         let here = self.page.slide.at(now);
-        let by = match self.old.iter().position(|o| (&o.what, o.at) == (&self.what, self.key.at)) {
+        let by = match self.old.iter().position(|o| (&o.what, &o.shell) == (&self.what, &self.key.shell)) {
             // It has not even left yet.
             Some(i) => {
                 let o = self.old.remove(i);
@@ -1129,11 +1138,13 @@ impl Surface {
                 let at = o.page.slide.at(now);
                 (at.0 - here.0, at.1 - here.1)
             }
-            // The middles of pages lie above each other across, and their edges do the other way.
+            // The middles of pages lie above each other across. The other way their edges do, the one the glass
+            // rests on, so the way is as long as the page that has that edge beside the other page.
             None => {
                 let end = self.old.iter().map(|o| &o.page).chain([&self.page]).map(|p| p.slide.at(now).0 * dx + p.size.w / 2.0).fold(f32::MIN, f32::max);
                 let across = if dx == 0.0 { 0.0 } else { dx * (end + next.size.w / 2.0) - here.0 };
-                (across, dy * self.page.size.h.min(next.size.h))
+                let below = (dy > 0.0) == (self.glass.anchor().1 > 0.5);
+                (across, dy * if below { next.size.h } else { self.page.size.h })
             }
         };
         let still = next.still.iter_mut().filter(|_| !stays).map(|s| &mut s.slide);
@@ -1146,7 +1157,7 @@ impl Surface {
         next.clip(&self.glass, true)?;
         let mut page = std::mem::replace(&mut self.page, next);
         page.freeze(gfx, &self.glass)?;
-        self.old.push(Old { what: before.0, at: before.1, page, until: now });
+        self.old.push(Old { what: before.0, shell: before.1, page, until: now });
         for o in &mut self.old {
             let at = o.page.slide.at(now);
             o.page.slide.go(now, (at.0 - way.0, at.1 - way.1), t.path, Duration::ZERO)?;

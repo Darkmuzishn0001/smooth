@@ -77,6 +77,9 @@ Three things move on layers of their own, so that they never have to know about 
   and hops.
 - The highlight of a button is squeezed, and a round light clipped to the button spreads from the click. It is thrown away afterwards.
 
+When the pill has something else to tell, the new content comes from below and pushes the old one out at the top (`Turn::news`), whatever it is.
+Only while the pill itself goes over the edge of the screen its content does not move as well.
+
 To put a moving value somewhere *at once*, start an animation of a millisecond (`glass::put`). Stopping the old one and setting the value looks right
 and is wrong now and then: the compositor skips a value it believes to be there already, and does not know where an animation has left it.
 For the same reason a spring from a value to the same value is not started at all.

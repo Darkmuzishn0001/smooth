@@ -205,6 +205,8 @@ pub struct Overlay {
     alone: bool,
     /// What was out of sight goes to its new place unseen.
     unseen: bool,
+    /// The pill is on its way over the edge of the screen: what changes in it does not move as well.
+    crosses: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
     hide_at: Option<Instant>,
@@ -268,6 +270,7 @@ impl Overlay {
             side: Side::Here,
             alone: false,
             unseen: false,
+            crosses: false,
             kept_off: false,
             hide_at: None,
         };
@@ -383,11 +386,14 @@ impl Overlay {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
-        let unseen = std::mem::take(&mut self.unseen);
+        let (unseen, crosses) = (std::mem::take(&mut self.unseen), std::mem::take(&mut self.crosses));
 
         let mut old = std::mem::take(&mut self.bar);
         // Another panel in the same island: its neighbours keep their distance on the way.
         let switches = grown.zip(panel.as_ref()).is_some_and(|((owner, _), p)| old.iter().any(|(i, s)| *i == owner && !matches!(s.what, What::Island(_)) && s.what != p.what));
+        // The pill has something else to tell, such as a notification.
+        let pill = What::Island(Island::Pill);
+        let news = !crosses && old.iter().any(|(i, s)| *i == Island::Pill && s.has_news(&cx, &pill)) && grown.is_none_or(|(owner, _)| owner != Island::Pill);
         for (i, r) in &places {
             let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
             let row = row.filter(|_| grown.is_some_and(|(owner, _)| owner == *i));
@@ -402,6 +408,7 @@ impl Overlay {
                     let (dw, dh) = (r.w - is.w / self.scale, r.h - is.h / self.scale);
                     let springs = match back {
                         _ if held || unseen => Pair::default(),
+                        _ if news && (r.w, r.h) == (s.rect.w, s.rect.h) => motion.switch().into(),
                         // Only pushed aside: that swings when something opens, and not on the way back.
                         true if (r.w, r.h) == (s.rect.w, s.rect.h) => motion.retreat().into(),
                         false if (r.w, r.h) == (s.rect.w, s.rect.h) => {
@@ -428,7 +435,11 @@ impl Overlay {
                         _ if s.what != what && !matches!(what, What::Island(_)) => Some((comes_from(&s.what, &what, *i, &places), 0.0)),
                         _ => None,
                     };
-                    let turn = from.filter(|_| !unseen).and_then(|from| Turn::new(motion, from));
+                    let turn = match from {
+                        _ if unseen => None,
+                        None if news && *i == Island::Pill => Turn::news(motion),
+                        from => from.and_then(|from| Turn::new(motion, from)),
+                    };
                     s.row = row;
                     s.update(&cx, &what, *r, dirty, springs, turn)?;
                     if opens || held {
@@ -852,6 +863,7 @@ impl Overlay {
         if was == side {
             return;
         }
+        self.crosses |= was.shows(Island::Pill) != side.shows(Island::Pill);
         if side.shows(Island::Pill) {
             let alone = side == Side::Pill;
             self.unseen |= !was.shows(Island::Pill) && self.alone != alone;

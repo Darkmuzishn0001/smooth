@@ -106,7 +106,7 @@ pub fn topics(w: &What) -> u32 {
 /// What a surface is, in two parts: the panel around the list, and the list in it. The month
 /// in Home is in neither: opening it only makes the panel taller, painted in place.
 pub struct Key {
-    shell: String,
+    pub shell: String,
     content: String,
     /// Where it lies among the pages of the same panel, from left to right. They slide past each other.
     pub at: i32,
