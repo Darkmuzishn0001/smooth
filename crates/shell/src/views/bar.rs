@@ -1149,14 +1149,14 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let start = st.cfg.bar.start_button;
     if start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty() {
         f.add(SLOT, |ui, r| {
-            let a = cell(r, edge, 36.0, 32.0);
             let draw = match start {
                 StartButton::Squares => Drawn::Squares,
                 StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
                 _ => Drawn::Mark,
             };
-            ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, badge: None, magnify: true });
-            let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
+            ui.out.sprites.push(Sprite { key: START.into(), r: place(r, icon, edge), draw, badge: None, magnify: true });
+            let s = ui.spot(spot(r), tr("Start"), round, Act::Toggle(What::Start));
+            s.hug = Some(hug(r));
             s.alt = Act::Open(What::Menu(Menu::System));
             s.pic = Some(START.into());
         });
@@ -1834,6 +1834,20 @@ mod tests {
         }
         st.cfg.bar.swell = false;
         assert_eq!((swell(&st), ends(&st), growth(&st, 1.0).shift), (None, 5.0, (0.0, 0.0)));
+    }
+    #[test]
+    fn all_buttons_between_the_apps_have_the_same_highlight() {
+        use super::*;
+        let easel = crate::ui::tests::Easel::new();
+        let mut st = crate::ui::tests::state();
+        st.tasks = ["a", "b", "c"].map(|id| smooth_core::tasks::Task { id: id.into(), pinned: true, ..Default::default() }).into();
+        st.cfg.bar.recycle_bin = true;
+        // Two of the apps have room, so there is a button for the others too.
+        let ctx = Ctx { apps: 2, ..crate::ui::tests::screen(1080.0) };
+        let (w, h) = size(&st, &smooth_compose::Gfx::fonts().unwrap(), ctx, Island::Apps);
+        let out = easel.draw(&st, ctx, (w, h), |ui| draw(ui, Island::Apps));
+        let looks: Vec<_> = out.spots.iter().filter(|s| s.r.w <= SLOT).map(|s| (s.glow, s.hug.map(|h| (h.w, h.h, h.cx() - s.r.cx(), h.cy())))).collect();
+        assert!(looks.len() == 5 && looks[0].1.is_some() && looks.iter().all(|l| *l == looks[0]), "{looks:?}");
     }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {
