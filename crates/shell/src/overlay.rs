@@ -986,6 +986,10 @@ impl Overlay {
     pub fn owed(&mut self) -> u32 {
         self.bar.iter_mut().map(|b| &mut b.1).chain(self.pop.as_mut()).fold(0, |all, s| all | s.owed())
     }
+    /// The next picture of an icon that moves, if it is here.
+    pub fn picture(&mut self, id: u32, b: &Rc<Bitmap>, last: bool) -> bool {
+        self.bar.iter_mut().map(|b| &mut b.1).chain(self.pop.as_mut()).any(|s| s.picture(id, b, last))
+    }
     /// Finish what was scheduled. Returns when to look again.
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
         let mut next: Option<Instant> = None;

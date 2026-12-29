@@ -278,6 +278,19 @@ pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
         Sky::Storm => "⛈️",
     }
 }
+/// The artboard that shows it.
+pub fn sky_art(s: Sky, day: bool) -> &'static str {
+    match s {
+        Sky::Clear if day => "Sun",
+        Sky::Clear => "Moon",
+        Sky::Partly => "Partly",
+        Sky::Cloudy => "Cloud",
+        Sky::Fog => "Fog",
+        Sky::Rain => "Rain",
+        Sky::Snow => "Snow",
+        Sky::Storm => "Storm",
+    }
+}
 pub fn degrees(st: &State, t: f32) -> String {
     let t = if st.cfg.weather.units == smooth_core::config::Units::Fahrenheit { t * 1.8 + 32.0 } else { t };
     format!("{}°", t.round() as i32)
@@ -366,7 +379,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if let Some(w) = &st.weather {
                 chunk(f, tr("Weather"), tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                    // As wide as the character, so that nothing moves when there is an icon for it.
+                    let wide = f.sh.measure(sky_glyph(w.sky, w.day), 14.0, 400, None).0.ceil() + 1.0;
+                    f.add(wide, |ui, r| ui.sky(w.sky, w.day, r, 14.0, smooth_compose::Align::Center, crate::show::Plays::Once));
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });

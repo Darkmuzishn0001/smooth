@@ -375,6 +375,8 @@ pub struct State {
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     pub wanted: RefCell<HashSet<String>>,
+    /// Icons that move, if the user has any.
+    pub show: Option<Rc<crate::show::Show>>,
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
@@ -466,6 +468,7 @@ impl State {
             shortcuts: vec![],
             icons: Default::default(),
             wanted: Default::default(),
+            show: None,
             track: None,
             players: vec![],
             cover: None,

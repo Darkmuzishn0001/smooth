@@ -3,6 +3,7 @@
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::show::Said;
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -332,6 +333,7 @@ impl App {
             pins_were: vec![],
             quit: false,
         };
+        a.scenes();
         a.tidy();
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
@@ -452,6 +454,14 @@ impl App {
         }
         self.timers.iter().map(|t| t.1).chain(next).min()
     }
+    /// Read the icons that move, again when their file has changed.
+    fn scenes(&mut self) {
+        let path = file("icons.riv");
+        if self.st.show.as_ref().map_or(path.exists(), |s| s.old()) {
+            self.st.show = path.exists().then(|| crate::show::Show::open(path, self.link.clone()));
+            self.dirty |= topic::ALL;
+        }
+    }
 
     fn refresh(&mut self, dirty: u32) {
         let mut failed = false;
@@ -556,6 +566,7 @@ impl App {
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
+                self.scenes();
                 self.power();
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
@@ -953,6 +964,15 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+            }
+            Msg::Show(Said::Names(id, names)) => {
+                if st.show.as_ref().is_some_and(|s| s.names(id, names)) {
+                    self.dirty |= topic::ALL;
+                }
+            }
+            Msg::Show(Said::Picture { id, size, bgra, last }) => {
+                let b = Bitmap::new(size.0, size.1, bgra);
+                self.screens.iter_mut().any(|s| s.picture(id, &b, last));
             }
             Msg::Levels(v) => {
                 let playing = st.track.as_ref().is_some_and(|t| t.playing);
@@ -1645,6 +1665,7 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.cancel(Tick::Unhover);
+        self.scenes();
         // A screen that has just lost its bar cannot show anything.
         let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,

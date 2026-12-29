@@ -150,6 +150,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "smooth-rive"
+version = "0.6.0"
+dependencies = [
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "smooth-shapes"
 version = "0.6.0"
 dependencies = [
@@ -165,6 +173,7 @@ dependencies = [
  "smooth-core",
  "smooth-motion",
  "smooth-platform",
+ "smooth-rive",
  "windows",
  "windows-core",
  "windows-numerics",

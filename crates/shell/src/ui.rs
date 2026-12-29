@@ -1,8 +1,10 @@
 //! The controls. A view is a function that draws itself and says what can be clicked;
 //! anything that has to move is declared here and carried out by the compositor.
+use crate::show::{Plays, Role as Art, Scene};
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
+use smooth_core::feeds::Sky;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
@@ -176,6 +178,8 @@ pub struct Out {
     pub edits: Vec<(Field, Rect, f32)>,
     /// A place sunk into the glass, and how round it is. Its shade is gone when the glass is small.
     pub hollow: Option<(Rect, f32)>,
+    /// Icons that move.
+    pub scenes: Vec<Scene>,
 }
 
 pub struct Ui<'a, 'p> {
@@ -226,6 +230,19 @@ impl<'a, 'p> Ui<'a, 'p> {
         let h = self.p.shared().measure(s, size, 400, Some(r.w)).1;
         self.p.text(s, rect(r.x, r.y, r.w, h.min(r.h) + 1.0), TextStyle { size, weight: 400, align: Align::Left, color, wrap: true });
         h
+    }
+    /// The weather as an icon `size` high.
+    pub fn sky(&mut self, s: Sky, day: bool, r: Rect, size: f32, align: Align, plays: Plays) {
+        let name = crate::views::bar::sky_art(s, day);
+        match &self.st.show {
+            Some(show) if !self.flat && show.has(name) => {
+                let side = (size * 1.35).round();
+                let x = if align == Align::Center { r.cx() - side / 2.0 } else { r.x };
+                let role = Art::new(name, plays, day, &self.c);
+                self.out.scenes.push(Scene { r: rect(x, r.cy() - side / 2.0, side, side), role });
+            }
+            _ => self.p.text(crate::views::bar::sky_glyph(s, day), r, Self::style(size, 400, self.c.text, align)),
+        }
     }
     pub fn card(&self, r: Rect) {
         self.p.fill(r, 16.0, self.c.card);

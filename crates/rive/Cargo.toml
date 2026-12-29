@@ -1,0 +1,12 @@
+[package]
+name = "smooth-rive"
+description = "Plays .riv files on the Windows compositor with Rive's own player"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true

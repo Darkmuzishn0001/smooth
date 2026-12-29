@@ -1,5 +1,6 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
+use crate::show::Playing;
 use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, sunk, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views::{self, topic, Still};
@@ -7,7 +8,7 @@ use smooth_compose::glass::{dim, fade, go, scale, zoom, Slide};
 use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::tabs::{below, Tabs};
-use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+use smooth_compose::{Bitmap, Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
@@ -260,6 +261,19 @@ impl Tab {
         }
     }
 }
+/// An icon that moves, at its place.
+struct Playful {
+    layer: Layer,
+    at: Rect,
+    it: Playing,
+}
+impl Playful {
+    fn paint(&self) -> Result<()> {
+        let Some(b) = &self.it.picture else { return Ok(()) };
+        let r = rect(0.0, 0.0, b.w as f32, b.h as f32);
+        self.layer.paint(r.w, r.h, 1.0, |p| p.image(b, r, 0.0, 1.0))
+    }
+}
 /// The next tab follows so much later, beginning with the selected one.
 const STAGGER: Duration = Duration::from_millis(25);
 
@@ -299,6 +313,7 @@ pub struct Page {
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
+    scenes: Vec<Playful>,
     turned: bool,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
@@ -345,6 +360,7 @@ impl Page {
             marquee: None,
             sprites: HashMap::new(),
             gone: vec![],
+            scenes: vec![],
             turned: false,
             held: None,
             out: Out::default(),
@@ -535,6 +551,7 @@ impl Page {
         // All of the tab can be clicked.
         out.spots.iter_mut().for_each(|s| s.r = rect(0.0, s.r.y, wide, s.r.h));
         self.out = out;
+        self.scenes(cx)?;
         let f = self.tab.as_mut().unwrap();
         f.name.paint(b.named, high, k, |p| {
             let a = p.area();
@@ -602,7 +619,43 @@ impl Page {
         glass.show_from(&l.visual, from, to)
     }
 
+    /// Match the icons that move with the ones the view declared.
+    fn scenes(&mut self, cx: &Cx) -> Result<()> {
+        let mut old = std::mem::take(&mut self.scenes);
+        for (s, show) in self.out.scenes.iter().zip(cx.st.show.iter().cycle()) {
+            let r = px(s.r, cx.scale);
+            let size = (r.w as u32, r.h as u32);
+            let role = if cx.motion.reduced { s.role.still() } else { s.role.clone() };
+            // Its place first: two hours may have the same weather.
+            let same = |p: &Playful| p.it.is(show, &role, size);
+            let i = old.iter().position(|p| same(p) && p.at == r).or_else(|| old.iter().position(same));
+            let mut p = match i {
+                Some(i) => old.swap_remove(i),
+                None => {
+                    let p = Playful { layer: cx.gfx.layer()?, at: Rect::default(), it: Playing::new(show, role, size) };
+                    p.paint()?;
+                    // It belongs to what is painted, and goes where that goes.
+                    self.chrome.visual.Children()?.InsertAtTop(&p.layer.visual)?;
+                    p
+                }
+            };
+            if p.layer.stale() {
+                p.paint()?;
+            }
+            if p.at != r {
+                p.at = r;
+                p.layer.visual.SetOffset(Vector3 { X: r.x, Y: r.y, Z: 0.0 })?;
+            }
+            self.scenes.push(p);
+        }
+        for p in old {
+            self.drop_part(&p.layer.visual);
+        }
+        Ok(())
+    }
+
     fn parts(&mut self, cx: &Cx) -> Result<()> {
+        self.scenes(cx)?;
         let (k, pal, kids) = (cx.scale, &cx.st.pal, self.root.Children()?);
         let area = (self.size.w, self.size.h);
         match self.out.ring {
@@ -1049,6 +1102,13 @@ impl Page {
             let _ = v.Parent().and_then(|p| p.Children()).and_then(|c| c.Remove(v));
         }
     }
+    /// Show the next picture of an icon that moves, if it is here.
+    fn picture(&mut self, id: u32, b: &Rc<Bitmap>, last: bool) -> bool {
+        match self.scenes.iter_mut().find_map(|p| p.it.take(id, b, last).then_some(p)) {
+            Some(p) => p.paint().is_ok(),
+            None => self.still.iter_mut().any(|s| s.picture(id, b, last)),
+        }
+    }
     fn tick(&mut self, now: Instant) -> Option<Instant> {
         // Touching the compositor without need would wake this thread again, forever.
         self.gone.retain(|(host, v, t)| {
@@ -1303,6 +1363,9 @@ impl Surface {
     /// A point of the overlay as a point of the page, if it is on this glass.
     pub fn local(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         self.rect.contains(x, y).then_some((x - self.rect.x, y - self.rect.y))
+    }
+    pub fn picture(&mut self, id: u32, b: &Rc<Bitmap>, last: bool) -> bool {
+        self.page.picture(id, b, last)
     }
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
         let glass = &self.glass;
