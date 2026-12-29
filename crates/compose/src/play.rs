@@ -37,30 +37,30 @@ impl Carrier {
         self.gone.set(Some(Instant::now()));
         fade(&self.visual, None, 0.0, Duration::ZERO, Duration::ZERO)
     }
-    /// Come from `from` below its place to where it belongs. If it has not quite left yet, it just turns around.
-    pub fn enter(&self, from: f32, how: Path, after: Duration) -> Result<()> {
+    /// Come from there, seen from its place, to where it belongs. If it has not quite left yet, it just turns around.
+    pub fn enter(&self, from: (f32, f32), how: Path, after: Duration) -> Result<()> {
         let (now, mut slide) = (Instant::now(), self.slide.borrow_mut());
         let hidden = self.gone.take().is_some_and(|t| now >= t);
         if hidden {
-            slide.go(now, (0.0, from), Path::Jump, Duration::ZERO)?;
+            slide.go(now, from, Path::Jump, Duration::ZERO)?;
         }
         fade(&self.visual, None, 1.0, Duration::ZERO, Duration::ZERO)?;
         slide.go(now, (0.0, 0.0), how, if hidden { after } else { Duration::ZERO })
     }
     /// Go there. Only its shadow can still be seen then, and that disappears.
-    pub fn leave(&self, to: f32, how: Path, after: Duration) -> Result<()> {
+    pub fn leave(&self, to: (f32, f32), how: Path, after: Duration) -> Result<()> {
         let now = Instant::now();
         let mut slide = self.slide.borrow_mut();
-        slide.go(now, (0.0, to), how, after)?;
+        slide.go(now, to, how, after)?;
         let (there, time) = (slide.left(now), if how == Path::Jump { Duration::ZERO } else { SHADOW });
         self.gone.set(Some(now + there + time));
         fade(&self.visual, None, 0.0, time, there)
     }
 }
 
-/// Leave the ground and land again, `up` pixels high, squashed a little on both occasions.
-/// The centre point of the visual is where it stands.
-pub fn hop(v: &Visual, up: f32, time: Duration) -> Result<()> {
+/// Leave the ground and land again, squashed a little on both occasions. `to`: how far it gets, in one of the four
+/// directions. The centre point of the visual is where it stands.
+pub fn hop(v: &Visual, to: (f32, f32), time: Duration) -> Result<()> {
     if time.is_zero() {
         return Ok(());
     }
@@ -75,19 +75,21 @@ pub fn hop(v: &Visual, up: f32, time: Duration) -> Result<()> {
         a.SetDuration(span(time))?;
         v.StartAnimation(name, &a)
     };
-    move_through(h!("Offset.Y"), &[(0.08, 0.0, &fall), (0.36, -up, &rise), (0.64, 0.0, &fall), (0.80, -up * 0.16, &rise), (1.0, 0.0, &fall)])?;
-    move_through(h!("Scale.X"), &[(0.08, 1.08, &fall), (0.24, 0.95, &rise), (0.60, 0.98, &fall), (0.70, 1.10, &rise), (1.0, 1.0, &rise)])?;
-    move_through(h!("Scale.Y"), &[(0.08, 0.88, &fall), (0.24, 1.07, &rise), (0.60, 1.02, &fall), (0.70, 0.88, &rise), (1.0, 1.0, &rise)])
+    let (way, to, wide, high) = if to.0 != 0.0 { (h!("Offset.X"), to.0, h!("Scale.Y"), h!("Scale.X")) } else { (h!("Offset.Y"), to.1, h!("Scale.X"), h!("Scale.Y")) };
+    move_through(way, &[(0.08, 0.0, &fall), (0.36, to, &rise), (0.64, 0.0, &fall), (0.80, to * 0.16, &rise), (1.0, 0.0, &fall)])?;
+    move_through(wide, &[(0.08, 1.08, &fall), (0.24, 0.95, &rise), (0.60, 0.98, &fall), (0.70, 1.10, &rise), (1.0, 1.0, &rise)])?;
+    move_through(high, &[(0.08, 0.88, &fall), (0.24, 1.07, &rise), (0.60, 1.02, &fall), (0.70, 0.88, &rise), (1.0, 1.0, &rise)])
 }
-/// Sink by about `down` pixels and come back up: what it stands for went away.
-pub fn dip(v: &Visual, down: f32, on: Option<Spring>) -> Result<()> {
+/// Sink by about so many pixels, in one of the four directions, and come back up: what it stands for went away.
+pub fn dip(v: &Visual, to: (f32, f32), on: Option<Spring>) -> Result<()> {
     let Some(s) = on else { return Ok(()) };
+    let (way, down) = if to.0 != 0.0 { (h!("Offset.X"), to.0) } else { (h!("Offset.Y"), to.1) };
     let a = v.Compositor()?.CreateSpringScalarAnimation()?;
     a.SetDampingRatio(s.zeta)?;
     a.SetPeriod(span(s.period()))?;
     a.SetFinalValue(&single(0.0)?)?;
     a.SetInitialVelocity(down * s.omega * 1.7)?;
-    v.StartAnimation(h!("Offset.Y"), &a)?;
+    v.StartAnimation(way, &a)?;
     scale(v, None, 1.0, on, Duration::ZERO)
 }
 
@@ -238,6 +240,9 @@ impl Touch {
         visual.SetBrush(&light(c, col)?)?;
         visual.SetOpacity(0.0)?;
         Ok(Touch { visual, size })
+    }
+    pub fn tint(&self, col: Color) -> Result<()> {
+        self.visual.SetBrush(&light(&self.visual.Compositor()?, col)?)
     }
     /// Light up around a point and go out again.
     pub fn at(&self, x: f32, y: f32, time: Duration) -> Result<()> {

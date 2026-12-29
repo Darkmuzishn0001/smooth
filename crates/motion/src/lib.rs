@@ -303,7 +303,7 @@ fn pace(drawn: f32, way: f32) -> f32 {
 pub struct Motion {
     pub style: Style,
     pub speed: Speed,
-    /// Windows' "Animation effects" is off: everything arrives at once.
+    /// No animations are wanted: everything arrives at once.
     pub reduced: bool,
 }
 
@@ -374,6 +374,10 @@ impl Motion {
     /// One panel, or one page of it, takes the place of the one beside it. All that moves then moves like this.
     pub fn switch(&self) -> Path {
         self.plain(&SWITCH)
+    }
+    /// One line of a song giving way to the next: slow enough to be seen, done long before the one after it.
+    pub fn verse(&self) -> (Option<Spring>, Duration) {
+        (self.spring(11.0, 0.85), self.time(240.0))
     }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
