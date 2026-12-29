@@ -151,7 +151,7 @@ impl Drop for Playing {
     }
 }
 
-/// What does not come to rest by itself is stopped after so many seconds.
+/// What does not come to rest by itself is stopped after so many seconds, its own or real ones.
 const LONG: f32 = 4.0;
 /// Sixty pictures a second, however many the screen shows.
 const STEP: Duration = Duration::from_millis(15);
@@ -163,6 +163,7 @@ struct Live {
     role: Role,
     size: Size,
     act: Act,
+    born: Instant,
     last: Instant,
     played: f32,
 }
@@ -175,14 +176,14 @@ impl Live {
         act.switch("dark", role.dark);
         act.switch("day", role.day);
         act.step(0.0);
-        Some(Live { id, role, size, act, last: Instant::now(), played: 0.0 })
+        Some(Live { id, role, size, act, born: Instant::now(), last: Instant::now(), played: 0.0 })
     }
     fn step(&mut self, seconds: f32) {
         self.act.step(seconds);
         self.played += seconds;
     }
     fn over(&self) -> bool {
-        self.role.plays != Plays::On && (!self.act.moving() || self.played >= LONG)
+        self.role.plays != Plays::On && (!self.act.moving() || self.played >= LONG || self.born.elapsed().as_secs_f32() >= LONG)
     }
     /// `None` when it cannot go on.
     fn picture(&self) -> Option<Said> {
