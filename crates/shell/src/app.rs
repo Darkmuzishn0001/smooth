@@ -41,6 +41,11 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// `depth`: how far from the edge the pointer is, in pixels. `deep`: how far the bar reaches, in units.
+fn on_bar(depth: i32, deep: f32, scale: f32) -> bool {
+    (depth as f32) < (deep + SHAKES) * scale
+}
+
 /// Milliseconds until the computer is measured again; `None` when nobody would see it. `looks`: how often it was since somebody could see it.
 fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u64> {
     match () {
@@ -105,6 +110,8 @@ pub enum Tick {
     /// What was plugged in has had time to get its letter.
     Drives,
     Reveal,
+    /// Has the pointer left the bar that it called?
+    Left,
     /// A finger has rested long enough to mean the right button.
     Hold,
     /// Is the window on the pointer still wanted there?
@@ -161,6 +168,8 @@ const PAINT_AGAIN: u32 = 8;
 const GIVE_BACK: u32 = 3;
 /// How long a login code is offered.
 const CODE: Duration = Duration::from_secs(45);
+/// So far above the bar a hand that is not quite still may get without having left it.
+const SHAKES: f32 = 6.0;
 /// How long the pill of an upright bar lies there for what has just begun.
 const TOLD: Duration = Duration::from_millis(3500);
 /// How often to look for a new version, in milliseconds.
@@ -1091,6 +1100,7 @@ impl App {
                     self.look_around();
                 }
             }
+            Tick::Left => self.aside(),
             Tick::Hold => self.finger_held(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
@@ -2596,10 +2606,8 @@ impl App {
             s.spare(&self.st, on);
         }
         if let Some(m) = self.revealed {
-            // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
-            let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
-            if !near && !busy {
+            // Shown by the pointer at the edge, but what is full screen now has that to itself.
+            if covered.contains(&m) && !self.busy() {
                 self.revealed = None;
             } else {
                 self.after(Tick::Look, 400);
@@ -2617,6 +2625,15 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        // Called by the pointer, it goes when the pointer does. Nobody tells that it has left: between the islands and
+        // above them is not ours.
+        if let Some(m) = self.revealed.filter(|_| !self.busy()) {
+            if self.screens.iter().any(|s| s.m.id == m && self.near(s)) {
+                self.after(Tick::Left, 50);
+            } else {
+                self.revealed = None;
+            }
+        }
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = if self.game { taken(&self.covered, id) } else { self.covered.contains(&id) };
@@ -2629,6 +2646,7 @@ impl App {
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
                 self.after(Tick::Look, 400);
+                self.after(Tick::Left, 50);
             }
             // As the taskbar of Windows does, until somebody has looked.
             let called = away && !full && self.st.cfg.bar.on_alert && self.st.alerts(id) && !self.quiet();
@@ -2693,10 +2711,15 @@ impl App {
     pub fn at_edge(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0)) && !s.spares(self.pointer())
     }
+    /// Something is going on that needs the bar, wherever the pointer is.
+    fn busy(&self) -> bool {
+        self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu()
+    }
+    /// Is the pointer on the bar? That is all of the strip along the edge, so that nothing happens between two islands.
     fn near(&self, s: &Overlay) -> bool {
         // The pill of an upright bar can be much deeper than the others.
         let on_it = s.edge.upright() && matches!(self.hover, Some((w, Slot::Bar(_), _)) if w == s.input);
-        on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + self.st.cfg.bar.distance) * s.scale)
+        on_it || self.depth(s).is_some_and(|d| on_bar(d, s.deep(&self.st), s.scale))
     }
 
     fn power(&mut self) -> bool {
@@ -3855,6 +3878,12 @@ fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BAND
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_shaking_hand_has_not_left_the_bar() {
+        // 8 units to the edge of the screen and 46 of island, on a screen where a unit is 1.5 pixels.
+        let on = |depth| super::on_bar(depth, 54.0, 1.5);
+        assert!(on(0) && on(80) && on(89) && !on(90));
+    }
     #[test]
     fn a_bar_next_to_a_game_is_still_measured() {
         assert_eq!(measure_every(true, false, true, 30), Some(5000));

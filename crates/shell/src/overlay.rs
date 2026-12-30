@@ -1161,6 +1161,12 @@ impl Overlay {
         let f = self.surface(Slot::Bar(Island::Pill)).filter(|f| f.what == What::Island(Island::Pill))?;
         Some((f, r))
     }
+    /// How far from the edge the bar reaches. The pill of an upright one can lie down, and is much deeper then.
+    pub fn deep(&self, st: &State) -> f32 {
+        let row = self.bar.iter().filter(|(i, s)| s.what == What::Island(*i) && !(*i == Island::Pill && self.edge.upright()));
+        let seats = row.map(|(_, s)| self.seat(self.extent(st, s)));
+        seats.map(|s| s.off + s.deep).fold(st.cfg.bar.distance + views::bar::PILL_H, f32::max)
+    }
     /// What a surface takes up right now, with the room for magnified icons.
     fn extent(&self, st: &State, s: &Surface) -> Rect {
         let up = views::bar::swell(st).filter(|_| self.swollen && s.what == What::Island(Island::Apps)).unwrap_or(0.0);
