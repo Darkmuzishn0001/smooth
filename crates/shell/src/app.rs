@@ -324,6 +324,8 @@ pub struct App {
     pub steps: smooth_core::wheel::Steps,
     /// The window the wheel went to last, and when.
     pub flipped: Option<(isize, Instant)>,
+    /// When somebody last scrolled on in the pill.
+    pub flipped_pill: Option<Instant>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -518,6 +520,7 @@ impl App {
             turned: 0,
             steps: Default::default(),
             flipped: None,
+            flipped_pill: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -802,6 +805,24 @@ impl App {
     fn shows(&self, which: impl Fn(Island) -> bool) -> bool {
         self.visible && self.screens.iter().any(|s| s.side == Side::Here && s.bar.iter().any(|b| which(b.0)))
     }
+    /// Have the pill go on to the next event by itself, but not while it is pointed at.
+    pub fn events_go_on(&mut self) {
+        let at = self.hover.filter(|h| h.1 == Slot::Bar(Island::Pill)).and_then(|h| self.screens.iter().find(|s| s.input == h.0));
+        let wide = at.filter(|s| self.st.dots(s.m.id).is_some() && !s.edge.upright()).and_then(|s| Some((s.m.id, s.surface(Slot::Bar(Island::Pill))?)));
+        let wide = wide.filter(|w| w.1.what == What::Island(Island::Pill)).map(|(m, f)| (m, f.rect.w));
+        let was = self.st.wide_pill;
+        self.st.wide_pill = wide.map(|(m, w)| (m, was.filter(|o| o.0 == m).map_or(w, |o| o.1.max(w))));
+        if was.is_some() && wide.is_none() {
+            self.dirty |= topic::PILL;
+        }
+        // An upright pill lies down for every one of them, so there they only change by hand.
+        let still = at.is_some() || self.st.cfg.bar.edge.upright() || self.st.scrolled.is_some_and(|s| s.1 > Instant::now());
+        if still || self.st.coming().len() < 2 || !self.sees(|p| matches!(p, Pill::Next(..))) {
+            self.cancel(Tick::Event);
+        } else if !self.waiting(Tick::Event) {
+            self.after(Tick::Event, 6000);
+        }
+    }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         self.media_keys();
@@ -874,14 +895,7 @@ impl App {
             // It has stood still while nobody could see it.
             self.after(Tick::Second, if self.st.second_hand < util::local_now() { 0 } else { 1005 - into as u64 });
         }
-        // An upright pill lies down for every one of them, so there they only change by hand.
-        let pointed = matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _)));
-        let changes = !self.st.cfg.bar.edge.upright() && !pointed && self.st.scrolled.is_none_or(|s| s.1 <= Instant::now()) && self.st.coming().len() > 1;
-        if !(changes && self.sees(|p| matches!(p, Pill::Next(..)))) {
-            self.cancel(Tick::Event);
-        } else if !self.waiting(Tick::Event) {
-            self.after(Tick::Event, 6000);
-        }
+        self.events_go_on();
         let light = self.tells_brightness();
         smooth_platform::indicator::replace(light, || self.link.post(Msg::Brightness));
         // When does what the pill shows run out?

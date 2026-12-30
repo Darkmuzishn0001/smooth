@@ -725,6 +725,9 @@ pub struct State {
     pub at_event: Option<(i64, String)>,
     /// What somebody has scrolled to in the pill, and until when it stays: the music, or else an event.
     pub scrolled: Option<(bool, Instant)>,
+    /// Where the pointer is on the pill, and how wide that has been since. It gets no narrower then, or it would slip
+    /// away from under the pointer.
+    pub wide_pill: Option<(isize, f32)>,
     /// They scrolled back, so what comes now comes from above.
     pub backwards: bool,
     /// The time by the second, kept only while an event is counted down to. `now` can be up to a minute behind.
@@ -943,6 +946,7 @@ impl State {
             told_until: None,
             at_event: None,
             scrolled: None,
+            wide_pill: None,
             backwards: false,
             second_hand: now,
             no_place: Cell::new(None),

@@ -416,6 +416,7 @@ impl App {
         }
         let was = std::mem::replace(&mut self.hover, hit);
         self.media_keys();
+        self.events_go_on();
         // Another surface than before: that one loses its highlight.
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
@@ -1144,7 +1145,10 @@ impl App {
         // Down is on to the next event, as in a list. Without any the wheel is for the volume there too.
         if island == Some(Island::Pill) && self.st.pill(self.screens[n].m.id) == self.st.pill_rest() && self.st.stops().is_some() {
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now()).signum();
-            if steps != 0 && self.st.turn_pill(-steps as isize, true) {
+            // Several notches at once would only rush past, or come round to where it was.
+            let early = self.flipped_pill.is_some_and(|t| t.elapsed() < Duration::from_millis(120));
+            if steps != 0 && !early && self.st.turn_pill(-steps as isize, true) {
+                self.flipped_pill = Some(Instant::now());
                 self.dirty |= topic::PILL;
             }
             return;
