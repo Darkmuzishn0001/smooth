@@ -954,3 +954,5 @@ Grow the island with its icons = Увеличивать островок вме�
 Open the brief where I click = Открывать сводку там, где я нажимаю
 From the date and time too, not only from the middle = Также от даты и времени, а не только из середины
 They keep the same room on every side = Со всех сторон остаётся одинаковое место
+Calendar app = Приложение календаря
+A click on an event opens it there = Щелчок по событию открывает его там

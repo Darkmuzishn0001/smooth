@@ -960,3 +960,5 @@ Grow the island with its icons = Островът расте с иконите �
 Open the brief where I click = Отваряне на прегледа там, където щракна
 From the date and time too, not only from the middle = И от датата и часа, не само от средата
 They keep the same room on every side = Запазват еднакво място от всички страни
+Calendar app = Приложение за календар
+A click on an event opens it there = Щракване върху събитие го отваря там

@@ -957,3 +957,5 @@ Grow the island with its icons = Saareke kasvab koos ikoonidega
 Open the brief where I click = Ava ülevaade seal, kus klõpsan
 From the date and time too, not only from the middle = Ka kuupäevast ja kellaajast, mitte ainult keskelt
 They keep the same room on every side = Neil jääb igale poole sama palju ruumi
+Calendar app = Kalendrirakendus
+A click on an event opens it there = Sündmusel klõpsamine avab selle seal

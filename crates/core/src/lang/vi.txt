@@ -958,3 +958,5 @@ Grow the island with its icons = Phóng to đảo cùng biểu tượng
 Open the brief where I click = Mở tổng quan tại nơi tôi nhấp
 From the date and time too, not only from the middle = Cả từ ngày và giờ, không chỉ từ giữa
 They keep the same room on every side = Mọi phía vẫn giữ khoảng trống như nhau
+Calendar app = Ứng dụng lịch
+A click on an event opens it there = Nhấp vào sự kiện để mở ở đó

@@ -958,3 +958,5 @@ Grow the island with its icons = ขยายเกาะไปพร้อม�
 Open the brief where I click = เปิดภาพรวมตรงที่ฉันคลิก
 From the date and time too, not only from the middle = จากวันที่และเวลาด้วย ไม่ใช่แค่จากตรงกลาง
 They keep the same room on every side = เว้นที่ว่างเท่ากันทุกด้าน
+Calendar app = แอปปฏิทิน
+A click on an event opens it there = คลิกที่นัดหมายเพื่อเปิดในแอปนั้น

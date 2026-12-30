@@ -953,3 +953,5 @@ Grow the island with its icons = Insel mit den Symbolen vergrößern
 Open the brief where I click = Übersicht dort öffnen, wo ich klicke
 From the date and time too, not only from the middle = Auch bei Datum und Uhrzeit, nicht nur in der Mitte
 They keep the same room on every side = So bleibt ringsum gleich viel Platz
+Calendar app = Kalender-App
+A click on an event opens it there = Ein Klick auf einen Termin öffnet ihn dort

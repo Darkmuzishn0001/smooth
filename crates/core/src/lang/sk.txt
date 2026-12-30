@@ -959,3 +959,5 @@ Grow the island with its icons = Zväčšovať ostrovček s ikonami
 Open the brief where I click = Otvárať prehľad tam, kde kliknem
 From the date and time too, not only from the middle = Aj od dátumu a času, nielen v strede
 They keep the same room on every side = Na všetkých stranách im ostane rovnako miesta
+Calendar app = Aplikácia kalendára
+A click on an event opens it there = Kliknutie na udalosť ju tam otvorí

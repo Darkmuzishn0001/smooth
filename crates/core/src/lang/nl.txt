@@ -958,3 +958,5 @@ Grow the island with its icons = Eiland laten meegroeien met de pictogrammen
 Open the brief where I click = Overzicht openen waar ik klik
 From the date and time too, not only from the middle = Ook vanuit de datum en tijd, niet alleen vanuit het midden
 They keep the same room on every side = Ze houden aan elke kant evenveel ruimte
+Calendar app = Agenda-app
+A click on an event opens it there = Een klik op een afspraak opent die daar

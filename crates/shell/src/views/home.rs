@@ -3,6 +3,7 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
+use smooth_core::config::CalendarApp;
 use smooth_core::date::{countdown, minutes, part, Part};
 use smooth_core::i18n::{capital, pair, tr, weekday_short};
 use smooth_core::stash::StashKind;
@@ -686,7 +687,7 @@ pub fn day(ui: &mut Ui) {
     let list = st.agenda(st.day);
     let times: Vec<(bool, String)> = list
         .iter()
-        .map(|(start, end, _, _, own, _)| match part(*start, *end, st.day) {
+        .map(|(start, end, _, _, own, ..)| match part(*start, *end, st.day) {
             Part::Whole => (true, tr("All day").into()),
             // One of your own without a time is kept at midnight.
             Part::From(0) if own.is_some() => (true, tr("All day").into()),
@@ -696,9 +697,12 @@ pub fn day(ui: &mut Ui) {
         .collect();
     // The titles stay in line, also behind a long time.
     let wide = times.iter().map(|t| ui.p.measure(&t.1, 12.5, 600) + 8.0).fold(62.0, f32::max);
-    for (i, ((_, end, title, place, own, link), (all_day, when))) in list.iter().zip(&times).enumerate() {
+    for (i, ((_, end, title, place, own, link, from), (all_day, when))) in list.iter().zip(&times).enumerate() {
         let mut r = day_row(w, i).inset(0.0, 2.0);
         ui.plate(r, 11.0, c.card);
+        if let Some(k) = from.filter(|_| st.cfg.home.calendar_app != CalendarApp::Nothing) {
+            ui.spot(r, title, 11.0, Act::EventOpen(k)).detail = [when, place].iter().filter(|s| !s.is_empty()).map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+        }
         let past = st.day < st.today() || !all_day && *end < st.now;
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
@@ -732,6 +736,23 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn events_of_calendars_open_in_the_app_for_that() {
+        let easel = crate::ui::tests::Easel::new();
+        let mut st = crate::ui::tests::state();
+        st.day = st.today();
+        st.own = vec![smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(780) }];
+        let start = st.day.at(1020);
+        st.events = vec![smooth_core::ics::Event { title: "Call".into(), start, end: start + 1800, link: Some("https://meet.google.com/a".into()), ..Default::default() }];
+        let acts = |st: &State| easel.draw(st, crate::ui::tests::screen(1080.0), (400.0, 2.0 * EVENT), day).spots.iter().map(|s| (s.r.w, s.act.clone())).collect::<Vec<_>>();
+        let opens = |a: &(f32, Act)| matches!(a.1, Act::EventOpen(0));
+        assert!(!acts(&st).iter().any(opens));
+        st.cfg.home.calendar_app = CalendarApp::Notion;
+        let all = acts(&st);
+        // Your own one is in no calendar. The button lies on the row, so it comes after it.
+        assert_eq!(all.iter().filter(|a| opens(a)).count(), 1);
+        assert!(all.iter().position(opens) < all.iter().position(|a| matches!(a.1, Act::Join(_))));
+    }
     #[test]
     fn many_notifications_do_not_push_the_button_to_clear_them_out_of_sight() {
         let easel = Easel::new();

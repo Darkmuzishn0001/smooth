@@ -957,3 +957,5 @@ Grow the island with its icons = Adayı simgeleriyle birlikte büyüt
 Open the brief where I click = Özeti tıkladığım yerde aç
 From the date and time too, not only from the middle = Yalnızca ortadan değil, tarih ve saatten de
 They keep the same room on every side = Her yanda aynı boşluk kalır
+Calendar app = Takvim uygulaması
+A click on an event opens it there = Bir etkinliğe tıklamak onu orada açar

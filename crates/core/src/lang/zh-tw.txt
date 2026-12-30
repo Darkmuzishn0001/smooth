@@ -956,3 +956,5 @@ Grow the island with its icons = 島隨圖示一起放大
 Open the brief where I click = 在點擊處開啟概覽
 From the date and time too, not only from the middle = 也可從日期和時間開啟，而不只是從中間
 They keep the same room on every side = 四周保持相同的間距
+Calendar app = 行事曆應用程式
+A click on an event opens it there = 點擊活動即可在其中開啟

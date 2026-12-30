@@ -959,3 +959,5 @@ Grow the island with its icons = Otok raste s svojimi ikonami
 Open the brief where I click = Odpri pregled tam, kjer kliknem
 From the date and time too, not only from the middle = Tudi pri datumu in uri, ne le na sredini
 They keep the same room on every side = Na vseh straneh ohranijo enak prostor
+Calendar app = Aplikacija za koledar
+A click on an event opens it there = Klik na dogodek ga odpre tam

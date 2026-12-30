@@ -960,3 +960,5 @@ Grow the island with its icons = Otok raste sa svojim ikonama
 Open the brief where I click = Otvori pregled ondje gdje kliknem
 From the date and time too, not only from the middle = I od datuma i vremena, ne samo iz sredine
 They keep the same room on every side = Sa svake strane zadržavaju isti razmak
+Calendar app = Aplikacija za kalendar
+A click on an event opens it there = Klik na događaj otvara ga ondje

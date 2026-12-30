@@ -954,3 +954,5 @@ Grow the island with its icons = A sziget nőjön együtt az ikonokkal
 Open the brief where I click = Az áttekintő ott nyíljon, ahová kattintok
 From the date and time too, not only from the middle = A dátumnál és az időnél is, nem csak középen
 They keep the same room on every side = Minden oldalon ugyanannyi hely marad
+Calendar app = Naptáralkalmazás
+A click on an event opens it there = Az eseményre kattintva ott nyílik meg

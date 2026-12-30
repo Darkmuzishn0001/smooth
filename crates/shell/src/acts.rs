@@ -484,6 +484,12 @@ impl App {
                 self.st.month ^= true;
                 self.dirty |= topic::VIEW;
             }
+            Act::EventOpen(i) => {
+                let app = self.st.cfg.home.calendar_app;
+                if let Some(link) = self.st.events.get(i).and_then(|e| smooth_core::ics::opens(app, e, &util::to_local)) {
+                    self.act(Act::Url(link), at);
+                }
+            }
             Act::EventDelete(i) => {
                 if i < self.st.own.len() {
                     self.st.own.remove(i);

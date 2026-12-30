@@ -162,6 +162,10 @@ impl Calendar {
     /// Those whose months can be the ones on show.
     pub const MAIN: [Self; 4] = [Self::Gregorian, Self::Persian, Self::Islamic, Self::Hebrew];
 }
+choice!(
+    /// Where a click on an event of a calendar goes.
+    CalendarApp { Nothing, Notion, Google, Outlook }
+);
 choice!(Units { Celsius, Fahrenheit });
 choice!(
     /// How Start shows all apps: as tiles, or as a list under letters.
@@ -971,6 +975,7 @@ pub struct Home {
     pub timers: [i64; 2],
     /// So many minutes before an event the pill tells; 0 for never.
     pub remind_minutes: i64,
+    pub calendar_app: CalendarApp,
     /// Ring when a timer ends, instead of a short sound.
     pub ring: bool,
 }
@@ -1251,6 +1256,7 @@ impl Default for Home {
             break_minutes: 0,
             timers: [5, 15],
             remind_minutes: 0,
+            calendar_app: CalendarApp::Nothing,
             ring: false,
         }
     }

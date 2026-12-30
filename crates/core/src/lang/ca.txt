@@ -961,3 +961,5 @@ Grow the island with its icons = Amplia l'illa amb les seves icones
 Open the brief where I click = Obre el resum on faig clic
 From the date and time too, not only from the middle = També des de la data i l'hora, no només des del mig
 They keep the same room on every side = Conserven el mateix espai a cada costat
+Calendar app = Aplicació de calendari
+A click on an event opens it there = Un clic en un esdeveniment l’hi obre

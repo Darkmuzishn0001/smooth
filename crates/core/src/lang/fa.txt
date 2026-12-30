@@ -962,3 +962,5 @@ Grow the island with its icons = جزیره همراه نمادهایش بزرگ
 Open the brief where I click = خلاصه همان جایی باز شود که کلیک می‌کنم
 From the date and time too, not only from the middle = از تاریخ و ساعت هم، نه فقط از وسط
 They keep the same room on every side = از هر طرف همان فاصله را نگه می‌دارند
+Calendar app = برنامهٔ تقویم
+A click on an event opens it there = کلیک روی رویداد آن را آنجا باز می‌کند

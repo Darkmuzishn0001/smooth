@@ -956,3 +956,5 @@ Grow the island with its icons = Perbesar pulau bersama ikonnya
 Open the brief where I click = Buka ringkasan di tempat saya mengeklik
 From the date and time too, not only from the middle = Juga dari tanggal dan waktu, bukan hanya dari tengah
 They keep the same room on every side = Jaraknya tetap sama di setiap sisi
+Calendar app = Aplikasi kalender
+A click on an event opens it there = Klik pada acara membukanya di sana

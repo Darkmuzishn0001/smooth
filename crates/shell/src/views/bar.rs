@@ -1953,7 +1953,8 @@ mod tests {
         let ctx = crate::ui::tests::screen(1080.0);
         let wide = |st: &State| size(st, &gfx, ctx, Island::Pill).0;
         let day = st.now.div_euclid(86_400) * 86_400;
-        let event = |h: i64, title: &str| smooth_core::ics::Event { title: title.into(), place: String::new(), start: day + h * 3600, end: day + h * 3600, all_day: false, link: None };
+        let event =
+            |h: i64, title: &str| smooth_core::ics::Event { title: title.into(), place: String::new(), start: day + h * 3600, end: day + h * 3600, all_day: false, link: None, ..Default::default() };
         (st.now, st.second_hand) = (day + 9 * 3600, 0);
         st.events = vec![event(12, "A meeting with a long name"), event(17, "Call")];
         let long = wide(&st);

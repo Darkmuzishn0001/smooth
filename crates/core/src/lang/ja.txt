@@ -956,3 +956,5 @@ Grow the island with its icons = アイコンに合わせてアイランドを�
 Open the brief where I click = クリックした場所で概要を開く
 From the date and time too, not only from the middle = 中央だけでなく日付と時刻からも開きます
 They keep the same room on every side = どの側にも同じ余白が残ります
+Calendar app = カレンダーアプリ
+A click on an event opens it there = 予定をクリックするとそこで開きます

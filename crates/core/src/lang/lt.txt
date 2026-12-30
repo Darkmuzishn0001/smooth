@@ -959,3 +959,5 @@ Grow the island with its icons = Salelė didėja kartu su piktogramomis
 Open the brief where I click = Atverti apžvalgą ten, kur spusteliu
 From the date and time too, not only from the middle = Ir nuo datos bei laiko, ne tik iš vidurio
 They keep the same room on every side = Iš visų pusių joms lieka tiek pat vietos
+Calendar app = Kalendoriaus programa
+A click on an event opens it there = Spustelėjus įvykį, jis atveriamas ten

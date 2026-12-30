@@ -957,3 +957,5 @@ Grow the island with its icons = Η νησίδα μεγαλώνει με τα ε
 Open the brief where I click = Άνοιγμα της σύνοψης εκεί όπου κάνω κλικ
 From the date and time too, not only from the middle = Και από την ημερομηνία και την ώρα, όχι μόνο από τη μέση
 They keep the same room on every side = Κρατούν τον ίδιο χώρο σε κάθε πλευρά
+Calendar app = Εφαρμογή ημερολογίου
+A click on an event opens it there = Ένα κλικ σε συμβάν το ανοίγει εκεί

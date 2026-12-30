@@ -1,4 +1,5 @@
 //! Reads calendars in iCalendar form and lists what happens between two days.
+use crate::config::CalendarApp;
 use crate::date::{Date, DAY};
 use std::collections::{BinaryHeap, HashSet};
 use std::io::Read;
@@ -19,7 +20,7 @@ const APART: i64 = 2 * DAY;
 const STEPS: u32 = 2_000_000;
 const ZONE_STEPS: u32 = 400_000;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Event {
     pub title: String,
     pub place: String,
@@ -29,6 +30,35 @@ pub struct Event {
     pub all_day: bool,
     /// Where it takes place, if that is a video call.
     pub link: Option<String>,
+    /// What its calendar knows it by.
+    pub uid: String,
+}
+
+/// What opens the calendar app at an event. Notion Calendar goes to the event itself, the others to its day.
+pub fn opens(app: CalendarApp, e: &Event, to_local: &dyn Fn(i64) -> i64) -> Option<String> {
+    let day = Date::of(e.start);
+    let of_day = format!("{}/{}/{}", day.y, day.m, day.d);
+    Some(match app {
+        CalendarApp::Nothing => return None,
+        CalendarApp::Google => format!("https://calendar.google.com/calendar/r/day/{of_day}"),
+        CalendarApp::Outlook => format!("https://outlook.live.com/calendar/0/view/day/{of_day}"),
+        // With nothing to look for it only comes to the front.
+        CalendarApp::Notion if e.uid.is_empty() => "cron://".into(),
+        CalendarApp::Notion => {
+            let at = |t: i64| {
+                if e.all_day {
+                    return Date::of(t).key();
+                }
+                // The clocks may change in between, so the second look is the right one.
+                let utc = (0..2).fold(t, |u, _| u - (to_local(u) - t));
+                let s = utc.rem_euclid(DAY);
+                format!("{}T{:02}:{:02}:{:02}.000Z", Date::of(utc).key(), s / 3600, s / 60 % 60, s % 60)
+            };
+            // It finds the event by its name and its start, whichever account it is in.
+            let parts = [("iCalUID", e.uid.clone()), ("startDate", at(e.start)), ("endDate", at(e.end)), ("title", e.title.clone()), ("ref", "smooth".into())];
+            format!("cron://showEvent?{}", parts.map(|(k, v)| format!("{k}={}", crate::search::encode(&v))).join("&"))
+        }
+    })
 }
 
 /// The address of a video call in a text. Any other address is somebody's guess at what one might want to read.
@@ -438,7 +468,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
         .into_iter()
         .map(|(start, at, end)| {
             let r = &raws[at];
-            Event { title: r.title.clone(), place: r.place.clone(), start, end, all_day: r.start.is_some_and(|x| x.1), link: r.link.clone() }
+            Event { title: r.title.clone(), place: r.place.clone(), start, end, all_day: r.start.is_some_and(|x| x.1), link: r.link.clone(), uid: r.uid.clone() }
         })
         .collect();
     out.sort_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));
@@ -629,6 +659,20 @@ mod tests {
         assert_eq!(read_file(&path, 9).as_deref(), Some("123456789"));
         std::fs::remove_file(&path).unwrap();
         assert_eq!(read_file(&path, 9), None);
+    }
+    #[test]
+    fn an_event_opens_in_the_calendar_app() {
+        let day = Date::new(2026, 12, 30);
+        let e = Event { title: "Tea & cake".into(), start: day.at(60), end: day.at(90), uid: "a1@google.com".into(), ..Default::default() };
+        // Two hours ahead of UTC, so it is still the day before there.
+        let of = |app, e: &Event| opens(app, e, &|u| u + 7200);
+        let notion = |e: &Event| of(CalendarApp::Notion, e).unwrap();
+        assert_eq!(notion(&e), "cron://showEvent?iCalUID=a1%40google.com&startDate=2026-12-29T23%3A00%3A00.000Z&endDate=2026-12-29T23%3A30%3A00.000Z&title=Tea%20%26%20cake&ref=smooth");
+        let whole = Event { start: day.at(0), end: day.add(1).at(0), all_day: true, ..e.clone() };
+        assert!(notion(&whole).contains("startDate=2026-12-30&endDate=2026-12-31&"));
+        assert_eq!(notion(&Event { uid: String::new(), ..e.clone() }), "cron://");
+        assert_eq!(of(CalendarApp::Google, &e), Some("https://calendar.google.com/calendar/r/day/2026/12/30".into()));
+        assert_eq!(of(CalendarApp::Nothing, &e), None);
     }
     #[test]
     fn finds_the_address_of_a_video_call() {

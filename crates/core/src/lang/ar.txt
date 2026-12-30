@@ -962,3 +962,5 @@ Grow the island with its icons = تكبير الجزيرة مع أيقوناته
 Open the brief where I click = فتح الموجز حيث أنقر
 From the date and time too, not only from the middle = من التاريخ والوقت أيضًا، وليس من الوسط فقط
 They keep the same room on every side = تبقى المسافة نفسها حولها من كل جانب
+Calendar app = تطبيق التقويم
+A click on an event opens it there = النقر على موعد يفتحه هناك

@@ -446,6 +446,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "home.break_minutes",
             "home.timers",
             "home.remind_minutes",
+            "home.calendar_app",
             "home.ring",
         ],
         Page::Quick => &["quick.tiles", "quick.percent", "quick.all_screens", "quick.chime", "quick.drives"],
@@ -1005,6 +1006,11 @@ fn home(l: &mut List) {
     l.pick(tr("Break after focus"), tr("Starts by itself"), picks!(cfg.home.break_minutes, home.break_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15));
     l.section(tr("Calendar"));
     l.pick(tr("Remind before events"), tr("Minutes"), picks!(cfg.home.remind_minutes, home.remind_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "30" => 30, "60" => 60));
+    l.pick(
+        tr("Calendar app"),
+        tr("A click on an event opens it there"),
+        picks!(cfg.home.calendar_app, home.calendar_app; tr("Off") => CalendarApp::Nothing, "Notion" => CalendarApp::Notion, "Google" => CalendarApp::Google, "Outlook" => CalendarApp::Outlook),
+    );
 }
 
 fn quick(l: &mut List) {

@@ -958,3 +958,5 @@ Grow the island with its icons = Арал белгішелерімен бірг�
 Open the brief where I click = Шолуды мен басқан жерден ашу
 From the date and time too, not only from the middle = Тек ортадан емес, күн мен уақыттан да
 They keep the same room on every side = Әр жағында бірдей орын қалады
+Calendar app = Күнтізбе қолданбасы
+A click on an event opens it there = Оқиғаны басқанда ол сонда ашылады

@@ -957,3 +957,5 @@ Grow the island with its icons = Ampliar a ilha com os ícones
 Open the brief where I click = Abrir o resumo onde clico
 From the date and time too, not only from the middle = Também na data e hora, não só no centro
 They keep the same room on every side = Eles mantêm o mesmo espaço em todos os lados
+Calendar app = Aplicativo de calendário
+A click on an event opens it there = Um clique em um evento o abre lá

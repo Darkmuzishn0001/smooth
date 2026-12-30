@@ -958,3 +958,5 @@ Grow the island with its icons = Saareke kasvaa kuvakkeidensa mukana
 Open the brief where I click = Avaa yhteenveto siinä, mitä napsautan
 From the date and time too, not only from the middle = Myös päiväyksestä ja kellonajasta, ei vain keskeltä
 They keep the same room on every side = Niille jää yhtä paljon tilaa joka puolelle
+Calendar app = Kalenterisovellus
+A click on an event opens it there = Tapahtuman napsautus avaa sen siellä

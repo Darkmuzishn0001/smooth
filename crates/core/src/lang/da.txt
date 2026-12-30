@@ -957,3 +957,5 @@ Grow the island with its icons = Lad øen vokse med sine ikoner
 Open the brief where I click = Åbn overblikket, hvor jeg klikker
 From the date and time too, not only from the middle = Også fra dato og klokkeslæt, ikke kun fra midten
 They keep the same room on every side = De beholder samme plads på alle sider
+Calendar app = Kalenderapp
+A click on an event opens it there = Et klik på en begivenhed åbner den der
