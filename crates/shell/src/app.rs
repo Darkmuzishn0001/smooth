@@ -807,16 +807,9 @@ impl App {
     }
     /// Have the pill go on to the next event by itself, but not while it is pointed at.
     pub fn events_go_on(&mut self) {
-        let at = self.hover.filter(|h| h.1 == Slot::Bar(Island::Pill)).and_then(|h| self.screens.iter().find(|s| s.input == h.0));
-        let wide = at.filter(|s| self.st.dots(s.m.id).is_some() && !s.edge.upright()).and_then(|s| Some((s.m.id, s.surface(Slot::Bar(Island::Pill))?)));
-        let wide = wide.filter(|w| w.1.what == What::Island(Island::Pill)).map(|(m, f)| (m, f.rect.w));
-        let was = self.st.wide_pill;
-        self.st.wide_pill = wide.map(|(m, w)| (m, was.filter(|o| o.0 == m).map_or(w, |o| o.1.max(w))));
-        if was.is_some() && wide.is_none() {
-            self.dirty |= topic::PILL;
-        }
+        let pointed = matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _)));
         // An upright pill lies down for every one of them, so there they only change by hand.
-        let still = at.is_some() || self.st.cfg.bar.edge.upright() || self.st.scrolled.is_some_and(|s| s.1 > Instant::now());
+        let still = pointed || self.st.cfg.bar.edge.upright() || self.st.scrolled.is_some_and(|s| s.1 > Instant::now());
         if still || self.st.coming().len() < 2 || !self.sees(|p| matches!(p, Pill::Next(..))) {
             self.cancel(Tick::Event);
         } else if !self.waiting(Tick::Event) {

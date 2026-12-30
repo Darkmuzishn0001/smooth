@@ -1360,17 +1360,10 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     } else {
         0.0
     };
-    if st.dots(ctx.monitor).is_none() {
-        return says(f, st, ctx, now, wide);
-    }
-    let room = st.wide_pill.filter(|w| w.0 == ctx.monitor).map_or(0.0, |w| {
-        let mut own = Flow::over(f.sh, f.c, f.h, false);
-        says(&mut own, st, ctx, now.clone(), wide);
-        ((w.1 - DOTS_AT - own.x) / 2.0).max(0.0)
-    });
-    f.gap(room);
     says(f, st, ctx, now, wide);
-    f.gap(room + DOTS_AT);
+    if st.dots(ctx.monitor).is_some() {
+        f.gap(DOTS_AT);
+    }
 }
 /// What comes up only for a moment stays as `wide` as what was there, as far as it can, so that the neighbours keep their places.
 fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
@@ -1901,7 +1894,7 @@ mod tests {
         }
     }
     #[test]
-    fn the_pill_does_not_slip_away_from_under_the_pointer() {
+    fn the_pill_fits_every_event() {
         use super::*;
         let gfx = smooth_compose::Gfx::fonts().unwrap();
         let mut st = State::new(Default::default(), plain());
@@ -1913,10 +1906,6 @@ mod tests {
         st.events = vec![event(12, "A meeting with a long name"), event(17, "Call")];
         let long = wide(&st);
         assert!(st.turn_pill(1, true) && wide(&st) < long - 50.0);
-        st.wide_pill = Some((ctx.monitor, long));
-        assert!((wide(&st) - long).abs() <= 1.0, "{} is not {long}", wide(&st));
-        // What needs more room gets it.
-        st.wide_pill = Some((ctx.monitor, 100.0));
         assert!(st.turn_pill(1, true) && wide(&st) == long);
     }
     #[test]

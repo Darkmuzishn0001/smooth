@@ -114,6 +114,8 @@ pub struct Touching {
 /// How long what a finger has called stays without another touch: the bar from the edge, a panel that takes no keyboard.
 pub const RESTS: Duration = Duration::from_secs(4);
 
+/// A hand on the wheel is not quite still: so far the pointer may move without having left the pill it scrolls.
+const REACH: f32 = 8.0;
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 /// How long an app rests on another one before the folder of the two shows.
@@ -394,7 +396,11 @@ impl App {
 
     /// The pointer is at a point of screen `n`, or has left it.
     pub fn point(&mut self, n: usize, at: Option<(f32, f32)>) {
-        let win = self.screens[n].input;
+        let (win, monitor) = (self.screens[n].input, self.screens[n].m.id);
+        if self.st.reach.is_some_and(|(m, r)| m != monitor || at.is_none_or(|(x, y)| !r.contains(x, y))) {
+            self.st.reach = None;
+            self.dirty |= topic::PILL;
+        }
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).filter(|(s, _)| self.modal_allows(*s)).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
         let edge = hit.zip(at).filter(|((_, s, _), (x, y))| self.screens[n].edge(*s, *x, *y).is_some()).map(|(h, _)| (h.0, h.1));
@@ -1149,6 +1155,7 @@ impl App {
             let early = self.flipped_pill.is_some_and(|t| t.elapsed() < Duration::from_millis(120));
             if steps != 0 && !early && self.st.turn_pill(-steps as isize, true) {
                 self.flipped_pill = Some(Instant::now());
+                self.st.reach = Some((self.screens[n].m.id, rect(x - REACH, y - REACH, REACH * 2.0, REACH * 2.0)));
                 self.dirty |= topic::PILL;
             }
             return;

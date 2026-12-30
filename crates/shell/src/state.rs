@@ -19,6 +19,7 @@ use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::{Aside, Task};
 use smooth_core::usage::Plan;
+use smooth_core::Rect;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::{Cell, RefCell};
@@ -725,9 +726,9 @@ pub struct State {
     pub at_event: Option<(i64, String)>,
     /// What somebody has scrolled to in the pill, and until when it stays: the music, or else an event.
     pub scrolled: Option<(bool, Instant)>,
-    /// Where the pointer is on the pill, and how wide that has been since. It gets no narrower then, or it would slip
-    /// away from under the pointer.
-    pub wide_pill: Option<(isize, f32)>,
+    /// Where somebody scrolls through the pill, and on which screen. It fits what it shows, so it can slip away from
+    /// under the pointer. This little place still belongs to it until the pointer leaves.
+    pub reach: Option<(isize, Rect)>,
     /// They scrolled back, so what comes now comes from above.
     pub backwards: bool,
     /// The time by the second, kept only while an event is counted down to. `now` can be up to a minute behind.
@@ -946,7 +947,7 @@ impl State {
             told_until: None,
             at_event: None,
             scrolled: None,
-            wide_pill: None,
+            reach: None,
             backwards: false,
             second_hand: now,
             no_place: Cell::new(None),

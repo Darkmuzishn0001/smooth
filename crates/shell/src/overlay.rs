@@ -1140,6 +1140,10 @@ impl Overlay {
             let r = px(self.extent(st, s), k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, &s.what, (s.rect.w, s.rect.h)) * k) as i32));
         }
+        if let Some((_, r)) = self.reach(st) {
+            let r = px(r, k);
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
+        }
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
             if bounds != self.input_bounds {
@@ -1151,6 +1155,12 @@ impl Overlay {
         }
     }
 
+    /// The pill, and the place that still belongs to it: see `State::reach`.
+    fn reach(&self, st: &State) -> Option<(&Surface, Rect)> {
+        let (_, r) = st.reach.filter(|r| r.0 == self.m.id && self.side.shows(Island::Pill))?;
+        let f = self.surface(Slot::Bar(Island::Pill)).filter(|f| f.what == What::Island(Island::Pill))?;
+        Some((f, r))
+    }
     /// What a surface takes up right now, with the room for magnified icons.
     fn extent(&self, st: &State, s: &Surface) -> Rect {
         let up = views::bar::swell(st).filter(|_| self.swollen && s.what == What::Island(Island::Apps)).unwrap_or(0.0);
@@ -1246,6 +1256,11 @@ impl Overlay {
     /// What is at a point, from the top layer down.
     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
         let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Note];
+        let own = self.reach(st).filter(|(f, r)| r.contains(x, y) && !f.rect.contains(x, y));
+        if own.is_some() && !slots.iter().any(|s| self.surface(*s).is_some_and(|f| f.rect.contains(x, y))) {
+            // The first place is the pill as a whole.
+            return Some((Slot::Bar(Island::Pill), Some(Place::Chrome(0))));
+        }
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
