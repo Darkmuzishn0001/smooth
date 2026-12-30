@@ -533,6 +533,11 @@ pub struct Code {
     pub until: Instant,
 }
 
+/// How long the pill stays at what somebody has scrolled to.
+const SCROLLED: Duration = Duration::from_secs(10);
+/// So many seconds before an event the pill begins to count.
+pub const COUNTED: i64 = 30 * 60;
+
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -716,6 +721,14 @@ pub struct State {
     pub louder: Option<(String, f32)>,
     /// A new song, or one that was stopped or went on, is shown until then.
     pub song_until: Option<Instant>,
+    /// Which of the events of today the pill is at, by its time and title.
+    pub at_event: Option<(i64, String)>,
+    /// What somebody has scrolled to in the pill, and until when it stays: the music, or else an event.
+    pub scrolled: Option<(bool, Instant)>,
+    /// They scrolled back, so what comes now comes from above.
+    pub backwards: bool,
+    /// The time by the second, kept only while an event is counted down to. `now` can be up to a minute behind.
+    pub second_hand: i64,
     /// Until then the pill of an upright bar lies down for what has begun, see `pill_news`.
     pub told_until: Option<Instant>,
     /// The screen where a panel is open in the place an upright pill would lie down in.
@@ -928,6 +941,10 @@ impl State {
             louder: None,
             song_until: None,
             told_until: None,
+            at_event: None,
+            scrolled: None,
+            backwards: false,
+            second_hand: now,
             no_place: Cell::new(None),
             lyrics: None,
             light: None,
@@ -1363,9 +1380,11 @@ impl State {
     pub fn pill_rest(&self) -> Pill {
         if self.timer.is_some() {
             Pill::Timer
+        } else if let Some(what) = self.scrolled_to() {
+            what
         } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
             Pill::Media
-        } else if let Some((start, title)) = self.next_event() {
+        } else if let Some((start, title)) = self.next_event().filter(|e| e.0 <= self.now + 3600 || self.busy_agents().is_empty()) {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
@@ -1469,12 +1488,62 @@ impl State {
     pub fn alerts(&self, monitor: isize) -> bool {
         !self.blinking.is_empty() || self.tasks_on(monitor).iter().any(|t| self.alert(t))
     }
-    /// The first event starting within the hour, own ones included.
+    /// The event the pill is at, or else the next one.
     fn next_event(&self) -> Option<(i64, &str)> {
+        let all = self.coming();
+        let at = self.at_event.as_ref().and_then(|a| all.iter().find(|e| (e.0, e.1) == (a.0, a.1.as_str())));
+        at.or(all.first()).copied()
+    }
+    /// What still begins today or within the hour, own events included, in order.
+    pub fn coming(&self) -> Vec<(i64, &str)> {
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
         // Without a time they are kept at midnight.
         let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
-        events.chain(own).filter(|e| (self.now - 300..=self.now + 3600).contains(&e.0)).min_by_key(|e| e.0)
+        let end = ((self.now.div_euclid(86_400) + 1) * 86_400 - 1).max(self.now + 3600);
+        let mut all: Vec<_> = events.chain(own).filter(|e| (self.now - 300..=end).contains(&e.0)).collect();
+        all.sort();
+        // The same one can be in two calendars.
+        all.dedup();
+        all
+    }
+    fn scrolled_to(&self) -> Option<Pill> {
+        let (music, _) = self.scrolled.filter(|s| s.1 > Instant::now())?;
+        if music {
+            self.music().map(|_| Pill::Media)
+        } else {
+            self.next_event().map(|(start, title)| Pill::Next(start, title.into()))
+        }
+    }
+    /// Go on by so many of what the pill can show: the music, if `music`, and the events of today. Is there another one?
+    pub fn turn_pill(&mut self, by: isize, music: bool) -> bool {
+        let shown = self.pill_rest();
+        let music = music && self.music().is_some();
+        let all: Vec<_> = self.coming().into_iter().map(|e| (e.0, e.1.to_string())).collect();
+        let n = all.len() + music as usize;
+        if all.is_empty() || n < 2 || !matches!(shown, Pill::Media | Pill::Next(..)) {
+            return false;
+        }
+        let at = match &shown {
+            Pill::Next(start, title) => all.iter().position(|e| (e.0, &e.1) == (*start, title)).unwrap_or(0) + music as usize,
+            _ => 0,
+        };
+        let to = (at as isize + by).rem_euclid(n as isize) as usize;
+        let on_music = music && to == 0;
+        if !on_music {
+            self.at_event = Some(all[to - music as usize].clone());
+        }
+        self.scrolled = Some((on_music, Instant::now() + SCROLLED));
+        self.backwards = by < 0;
+        true
+    }
+    /// Is there more than one thing to scroll to in the pill?
+    pub fn scrolls(&self) -> bool {
+        let events = self.coming().len();
+        events > 0 && events + self.music().is_some() as usize > 1 && matches!(self.pill_rest(), Pill::Media | Pill::Next(..))
+    }
+    /// How many seconds are left until an event, once that is worth counting.
+    pub fn counted(&self, start: i64) -> Option<i64> {
+        Some(start - self.now.max(self.second_hand)).filter(|s| (1..=COUNTED).contains(s))
     }
     /// The address of the video call that starts then, once it is time to go there.
     pub fn call(&self, start: i64) -> Option<&String> {
@@ -1685,6 +1754,31 @@ pub mod tests {
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Idle, Pill::Shot]);
         st.shot = Some(Shot { on: None, ..shot });
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Shot, Pill::Shot]);
+    }
+    #[test]
+    fn the_pill_goes_through_the_events_of_today() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let d = Date::new(2026, 12, 24);
+        let at = |h: i64, title: &str| Event { title: title.into(), place: String::new(), start: d.at(h * 60), end: d.at(h * 60 + 30), all_day: false, link: None };
+        (st.now, st.second_hand) = (d.at(9 * 60), 0);
+        st.events = vec![at(17, "Call"), at(8, "Over"), at(12, "Lunch"), at(12, "Lunch"), at(33, "Tomorrow")];
+        let next = |h: i64, title: &str| Pill::Next(d.at(h * 60), title.into());
+        assert_eq!(st.pill(0), next(12, "Lunch"));
+        assert!(st.turn_pill(1, true) && st.pill(0) == next(17, "Call"));
+        assert!(st.turn_pill(1, true) && st.pill(0) == next(12, "Lunch"));
+        // Music that plays comes first, and is one of the things to scroll to.
+        st.scrolled = None;
+        st.track = Some(track("songs", true));
+        assert_eq!(st.pill(0), Pill::Media);
+        assert!(st.turn_pill(-1, true) && st.backwards && st.pill(0) == next(17, "Call"));
+        assert!(st.turn_pill(1, true) && st.pill(0) == Pill::Media);
+        // The seconds count for the last half hour only, and nothing is left when it is over.
+        assert_eq!(st.counted(d.at(17 * 60)), None);
+        st.second_hand = d.at(17 * 60) - 61;
+        assert_eq!(st.counted(d.at(17 * 60)), Some(61));
+        (st.now, st.track, st.scrolled) = (d.at(17 * 60 + 6), None, None);
+        assert_eq!(st.pill(0), Pill::Idle);
+        assert!(!st.turn_pill(1, true));
     }
     #[test]
     fn a_stopwatch_counts_up_and_never_ends() {

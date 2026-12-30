@@ -1141,6 +1141,14 @@ impl App {
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
             return self.next_desk(-steps as isize);
         }
+        // Down is on to the next event, as in a list. Without any the wheel is for the volume there too.
+        if island == Some(Island::Pill) && self.st.pill(self.screens[n].m.id) == self.st.pill_rest() && self.st.scrolls() {
+            let steps = self.steps.turn(turn.delta, turn.fine, Instant::now()).signum();
+            if steps != 0 && self.st.turn_pill(-steps as isize, true) {
+                self.dirty |= topic::PILL;
+            }
+            return;
+        }
         if matches!(island, Some(Island::Pill | Island::Status)) {
             // Fine wheels send many small steps.
             self.turned += turn.delta;

@@ -78,6 +78,8 @@ pub enum Tick {
     Tip,
     /// The pointer has rested on the music in the pill.
     Keys,
+    /// On to the next event in the pill.
+    Event,
     /// The next line of the song.
     Line,
     /// Ask for the words of what has been playing for a moment.
@@ -688,6 +690,7 @@ impl App {
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
+            self.st.backwards = false;
             if self.renew_tip() {
                 self.refresh(topic::VIEW);
             }
@@ -866,6 +869,19 @@ impl App {
         } else if (card || self.progress()) && playing {
             self.after(Tick::Second, 1000);
         }
+        if self.counts_down() {
+            let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis());
+            // It has stood still while nobody could see it.
+            self.after(Tick::Second, if self.st.second_hand < util::local_now() { 0 } else { 1005 - into as u64 });
+        }
+        // An upright pill lies down for every one of them, so there they only change by hand.
+        let pointed = matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _)));
+        let changes = !self.st.cfg.bar.edge.upright() && !pointed && self.st.scrolled.is_none_or(|s| s.1 <= Instant::now()) && self.st.coming().len() > 1;
+        if !(changes && self.sees(|p| matches!(p, Pill::Next(..)))) {
+            self.cancel(Tick::Event);
+        } else if !self.waiting(Tick::Event) {
+            self.after(Tick::Event, 6000);
+        }
         let light = self.tells_brightness();
         smooth_platform::indicator::replace(light, || self.link.post(Msg::Brightness));
         // When does what the pill shows run out?
@@ -876,6 +892,7 @@ impl App {
             st.keyboard_until,
             st.song_until,
             st.told_until,
+            st.scrolled.map(|s| s.1),
             st.light.map(|l| l.1),
             st.hint.as_ref().map(|h| h.until),
             st.toast.as_ref().map(|t| t.until),
@@ -939,6 +956,9 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.over()) {
                     self.timer_done();
                 }
+                if self.counts_down() {
+                    self.st.second_hand = util::local_now();
+                }
                 let song = self.progress() || self.music_card();
                 self.dirty |= topic::TIMER | if song { topic::MEDIA } else { 0 };
             }
@@ -967,6 +987,13 @@ impl App {
                 };
                 let _ = self.to.stats.send(Some(ask));
             }
+            Tick::Event => {
+                if self.st.turn_pill(1, false) {
+                    // Nobody asked for it, so it does not have to stay.
+                    self.st.scrolled = None;
+                    self.dirty |= topic::PILL;
+                }
+            }
             Tick::Song => {
                 let t = self.next_track.take();
                 self.track(t);
@@ -985,6 +1012,9 @@ impl App {
                     if self.soft && self.panel() == Some(&What::Code) {
                         self.close(false);
                     }
+                }
+                if let (Some(s), Some((_, Slot::Bar(Island::Pill), _))) = (&mut self.st.scrolled, self.hover) {
+                    s.1 = s.1.max(now + Duration::from_secs(1));
                 }
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
@@ -2222,7 +2252,15 @@ impl App {
     }
     /// Can music be seen in the pill of some screen? Next to a game it can, on another one.
     fn sees_music(&self) -> bool {
-        self.visible && self.screens.iter().any(|s| s.side.shows(Island::Pill) && self.st.pill(s.m.id) == Pill::Media)
+        self.sees(|p| *p == Pill::Media)
+    }
+    /// Can such a thing be seen in the pill of some screen?
+    fn sees(&self, what: impl Fn(&Pill) -> bool) -> bool {
+        self.visible && self.screens.iter().any(|s| s.side.shows(Island::Pill) && what(&self.st.pill(s.m.id)))
+    }
+    /// Whether somebody can see how long it is until an event.
+    fn counts_down(&self) -> bool {
+        self.sees(|p| matches!(p, Pill::Next(start, _) if (0..=COUNTED).contains(&(start - util::local_now()))))
     }
     /// Whether somebody can see in the pill how far the song is.
     fn progress(&self) -> bool {

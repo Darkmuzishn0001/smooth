@@ -1526,9 +1526,9 @@ impl Turn {
         (path != Path::Jump).then_some(Turn { from, path })
     }
     /// Something new in the same island: it comes from below, and what was there goes out at the top.
-    pub fn news(m: Motion) -> Option<Turn> {
+    pub fn news(m: Motion, back: bool) -> Option<Turn> {
         let path = m.switch();
-        (path != Path::Jump).then_some(Turn { from: (0.0, 1.0), path })
+        (path != Path::Jump).then_some(Turn { from: (0.0, if back { -1.0 } else { 1.0 }), path })
     }
 }
 

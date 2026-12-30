@@ -336,6 +336,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (pair(tr("Copy"), &st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.cfg.pill.player { What::Player } else { What::Home })),
+            Pill::Next(start, title) => (pair(&title, st.clock(minutes(start))), Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -1583,14 +1584,17 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             hint(f, *glyph, what, how, wide);
         }
         Pill::Next(start, title) => {
-            let min = (start - st.now + 59) / 60;
             f.gap(16.0);
             f.icon(g::CALENDAR, 15.0, c.accent);
             f.gap(10.0);
             let w = f.sh.measure(&title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
             f.gap(8.0);
-            f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.5, 400, c.dim);
+            match st.counted(start) {
+                Some(left) => f.sized(&countdown(left), "00:00", 13.0, 600, c.accent),
+                None if start > st.now => f.text(&st.clock(minutes(start)), 12.5, 400, c.dim),
+                None => f.text(tr("now"), 12.5, 400, c.dim),
+            }
             if let Some(link) = st.call(start) {
                 let w = f.sh.measure(tr("Join"), 13.0, 600, None).0.ceil() + 24.0;
                 f.gap(10.0);
@@ -1692,12 +1696,14 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.gap(9.0);
         }
         Pill::Next(start, _) => {
-            let min = (start - st.now + 59) / 60;
             f.gap(10.0);
             f.icon(g::CALENDAR, 15.0, c.accent);
             f.gap(2.0);
-            f.text(&if min > 0 { min.to_string() } else { tr("now").to_string() }, 13.0, 600, c.text);
-            f.text(if min > 0 { tr("min") } else { "" }, 10.5, 400, c.dim);
+            match st.counted(start) {
+                Some(left) => f.sized(&countdown(left), "00:00", 12.5, 600, c.text),
+                None if start > st.now => f.sized(&st.clock(minutes(start)), "00:00", 12.5, 600, c.text),
+                None => f.text(tr("now"), 13.0, 600, c.text),
+            }
             f.gap(8.0);
         }
         Pill::Toast => {

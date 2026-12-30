@@ -737,7 +737,7 @@ impl Overlay {
                     };
                     let turn = match from {
                         _ if unseen => None,
-                        None if news && *i == Island::Pill => Turn::news(motion),
+                        None if news && *i == Island::Pill => Turn::news(motion, st.backwards),
                         from => from.and_then(|from| Turn::new(motion, from)),
                     };
                     s.row = row;
