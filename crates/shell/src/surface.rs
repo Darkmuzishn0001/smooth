@@ -1786,6 +1786,7 @@ impl Surface {
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, springs: impl Into<Pair>, turn: Option<Turn>) -> Result<()> {
+        self.hang(cx, what)?;
         self.page.row = self.row;
         let topics = views::topics(what) | if self.row.is_some() { views::topics(&What::Island(Island::Status)) } else { 0 };
         let key = views::key(cx.st, what, cx.ctx.monitor);
@@ -1862,6 +1863,25 @@ impl Surface {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.head_for(cx, r, springs)
+    }
+    /// While the pill only says something else, what is on it keeps to the end where the dots are, or the buttons would cross
+    /// them on their way. As a panel it opens from its middle like all others.
+    fn hang(&self, cx: &Cx, next: &What) -> Result<()> {
+        let (pill, edge) = (What::Island(Island::Pill), cx.st.cfg.bar.edge);
+        if self.what != pill || edge.upright() {
+            return Ok(());
+        }
+        let (middle, down) = edge.anchor();
+        let to = match cx.st.rtl {
+            _ if *next != pill => middle,
+            true => 0.0,
+            false => 1.0,
+        };
+        // On the way its pages are not as wide as the glass, and would jump.
+        if self.glass.anchor().0 == to || !self.glass.settled(Instant::now()) {
+            return Ok(());
+        }
+        self.glass.set_anchor(to, down)
     }
     /// What moves is cut to the glass until it has arrived.
     fn head_for(&mut self, cx: &Cx, r: Rect, springs: impl Into<Pair>) -> Result<()> {
