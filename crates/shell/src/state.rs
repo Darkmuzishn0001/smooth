@@ -346,6 +346,7 @@ pub enum Act {
     Session(Session),
     Wifi(bool),
     RefreshWifi,
+    RefreshCalendars,
     Bluetooth(bool),
     Airplane(bool),
     Hotspot(bool),
@@ -539,6 +540,8 @@ pub struct Shot {
     pub until: Instant,
     /// Its picture is still on the way there.
     pub away: bool,
+    /// The screen it was taken on, whose pill has it; `None`: all of them.
+    pub on: Option<isize>,
 }
 
 /// The pill of one screen is pointed at while it shows music, and has keys for it. On an upright bar it lies down for the
@@ -733,6 +736,8 @@ pub struct State {
     pub forecast: usize,
     pub towns: Vec<Town>,
     pub events: Vec<Event>,
+    /// The calendars are being fetched.
+    pub fetching: bool,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub stash: Stash,
@@ -935,6 +940,7 @@ impl State {
             forecast: 0,
             towns: vec![],
             events: vec![],
+            fetching: false,
             own: vec![],
             todos: vec![],
             stash: Default::default(),
@@ -1311,6 +1317,10 @@ impl State {
     pub fn tells(&self, monitor: isize) -> bool {
         self.told_on.is_none_or(|m| m == monitor)
     }
+    /// Has the pill of that screen a screenshot on offer?
+    pub fn offers(&self, monitor: isize) -> bool {
+        self.shot.is_some_and(|s| s.until > Instant::now() && s.on.is_none_or(|m| m == monitor))
+    }
     /// The corner of that screen that has a card for the newest notification now.
     pub fn card(&self, monitor: isize) -> Option<Corner> {
         let there = self.tells(monitor) && self.toast.as_ref().is_some_and(|t| t.until > Instant::now());
@@ -1335,7 +1345,7 @@ impl State {
     pub fn pill_below(&self, monitor: isize) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && self.tells(monitor) && self.cfg.alerts.card == Corner::Off);
-        let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
+        let shot = self.offers(monitor).then_some(self.shot).flatten().map(|s| s.until);
         if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
@@ -1666,6 +1676,15 @@ pub mod tests {
         // The volume belongs to whoever turns it, wherever they look.
         st.volume_until = Some(until);
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Volume, Pill::Volume]);
+    }
+    #[test]
+    fn a_screenshot_is_offered_where_it_was_taken() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let shot = Shot { id: 1, until: Instant::now() + Duration::from_secs(60), away: false, on: Some(2) };
+        st.shot = Some(shot);
+        assert_eq!([st.pill(1), st.pill(2)], [Pill::Idle, Pill::Shot]);
+        st.shot = Some(Shot { on: None, ..shot });
+        assert_eq!([st.pill(1), st.pill(2)], [Pill::Shot, Pill::Shot]);
     }
     #[test]
     fn a_stopwatch_counts_up_and_never_ends() {

@@ -407,8 +407,10 @@ impl App {
         }
         let away = !self.motion.flight().is_zero();
         let until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64) + self.motion.flight();
-        self.st.shot = Some(Shot { id, until, away });
-        self.flight = away.then(|| Flight { picture: b, at: self.pointer(), width: 230.0, fresh: true });
+        let at = self.pointer();
+        let on = Some(util::monitor_at(at.0, at.1)).filter(|on| self.screens.iter().any(|s| s.m.id == *on));
+        self.st.shot = Some(Shot { id, until, away, on });
+        self.flight = away.then(|| Flight { picture: b, at, width: 230.0, fresh: true });
         self.dirty |= topic::PILL | topic::NOTES;
     }
     /// The pill knows where the picture goes, so off it flies.

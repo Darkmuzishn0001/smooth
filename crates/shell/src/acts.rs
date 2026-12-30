@@ -523,6 +523,11 @@ impl App {
                 self.dirty |= topic::NET;
             }
             Act::RefreshWifi => self.after(Tick::Rescan, 0),
+            Act::RefreshCalendars => {
+                self.st.fetching = true;
+                self.dirty |= topic::AGENDA;
+                self.at(Tick::Calendars, Instant::now());
+            }
             Act::Airplane(on) => {
                 self.st.net.airplane = Some(on);
                 if on {

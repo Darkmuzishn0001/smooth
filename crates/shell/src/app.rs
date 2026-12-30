@@ -1892,7 +1892,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Msg::Events(_, v) => {
-                st.events = v;
+                (st.events, st.fetching) = (v, false);
                 self.dirty |= topic::AGENDA;
             }
             Msg::Github(_, v) => {
@@ -2619,7 +2619,7 @@ impl App {
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
-        let shot = st.shot.is_some_and(|s| s.until > now) || st.hint.as_ref().is_some_and(|h| h.until > now);
+        let shot = st.offers(monitor) || st.hint.as_ref().is_some_and(|h| h.until > now);
         let song = st.music().is_some() && st.song_until.is_some_and(|t| t > now);
         let typing = st.keyboard_until.is_some_and(|t| t > now);
         let level = [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);

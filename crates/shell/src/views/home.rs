@@ -600,6 +600,14 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize, fixed: Option<usize>) {
         head.cut_left(8.0);
     }
     ui.text(&title, t, 14.0, 600, c.text);
+    if !st.cfg.feeds.calendars.is_empty() {
+        let r = head.cut_left(28.0).center(28.0, 28.0);
+        // Smaller than the arrows, since it is a whole circle. It is faint until they are here.
+        ui.p.icon(g::REFRESH, r, 13.0, if st.fetching { c.faint } else { c.dim });
+        let (label, act) = if st.fetching { (tr("Refreshing…"), Act::None) } else { (tr("Refresh"), Act::RefreshCalendars) };
+        ui.spot(r, label, 14.0, act).tip = Some(label.into());
+        head.cut_left(8.0);
+    }
     // What the chosen day is called in the second calendar, if that fits.
     if let Some(d) = st.second(st.day).filter(|d| ui.p.measure(&d.full, 12.0, 400) <= head.w) {
         ui.text(&d.full, head, 12.0, 400, c.faint);
