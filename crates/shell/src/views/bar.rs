@@ -1348,7 +1348,7 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     ui.center(&below, rect(r.x, 24.0, r.w, 15.0), 11.0, 400, ui.c.dim);
 }
 /// How far from the end of the pill the dots are that tell of more. It gets longer by as much.
-pub const DOTS_AT: f32 = 12.0;
+pub const DOTS_AT: f32 = 14.0;
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let now = st.pill(ctx.monitor);
     let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint) {

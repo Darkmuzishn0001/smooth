@@ -141,34 +141,48 @@ pub struct Stroke {
     slide: Slide,
     more: f32,
 }
+/// How it looks, in physical pixels: `thick` as a dot, and `long` at most. `flat`: it lies instead of standing. The
+/// colours are those of a dot and of a whole stroke.
+#[derive(Clone, Copy)]
+pub struct Line {
+    pub thick: f32,
+    pub long: f32,
+    pub flat: bool,
+    pub colors: (Color, Color),
+}
+/// Whatever is painted outside of a visual is cut off, smooth edges too, so they need this much room.
+const SOFT: f32 = 2.0;
 impl Stroke {
-    /// `thick` as a dot, and `long` at most, in physical pixels. `flat`: it lies instead of standing. The colours are those
-    /// of a dot and of a whole stroke. The middle of it is that of the visual.
-    pub fn new(gfx: &Gfx, thick: f32, long: f32, flat: bool, (dot, whole): (Color, Color)) -> Result<Stroke> {
-        let (c, more, slide) = (&gfx.compositor, long - thick, Slide::new(gfx)?);
-        // A spring may take it a little further, but it never gets thinner than a dot.
-        let room = long + more;
+    /// `size`: how large it is, from 0 to 1, as a formula in which `l` is that slide.
+    pub fn new(gfx: &Gfx, l: Line, size: Option<(&Slide, &str)>) -> Result<Stroke> {
+        let (c, more, slide) = (&gfx.compositor, l.long - l.thick, Slide::new(gfx)?);
+        // A spring may take it a little further, but it never gets shorter than a dot.
+        let (wide, room) = (l.thick + SOFT * 2.0, l.long + more + SOFT * 2.0);
         let expr = |e: String| -> Result<ExpressionAnimation> {
             let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
             x.SetReferenceParameter(h!("s"), &slide.props)?;
+            if let Some((s, _)) = size {
+                x.SetReferenceParameter(h!("l"), &s.props)?;
+            }
             Ok(x)
         };
-        let len = format!("Clamp(s.x, 0, {})", more * 1.25);
-        let turn = |across: String, along: String| if flat { format!("Vector2({along}, {across})") } else { format!("Vector2({across}, {along})") };
+        let size_now = format!("Clamp({}, 0, 1)", size.map_or("1.0", |s| s.1));
+        let (thick, len) = (format!("({} * {size_now})", l.thick), format!("(Clamp(s.x, 0, {}) * {size_now})", more * 1.25));
+        let turn = |across: String, along: String| if l.flat { format!("Vector2({along}, {across})") } else { format!("Vector2({across}, {along})") };
         let geo = c.CreateRoundedRectangleGeometry()?;
-        geo.SetCornerRadius(Vector2 { X: thick / 2.0, Y: thick / 2.0 })?;
-        geo.StartAnimation(h!("Size"), &expr(turn(format!("{thick}"), format!("{thick} + {len}")))?)?;
-        geo.StartAnimation(h!("Offset"), &expr(turn("0".into(), format!("({room} - {thick} - {len}) / 2")))?)?;
-        let brush = c.CreateColorBrushWithColor(ui_color(dot))?;
+        geo.StartAnimation(h!("CornerRadius"), &expr(format!("Vector2(0.5, 0.5) * {thick}"))?)?;
+        geo.StartAnimation(h!("Size"), &expr(turn(thick.clone(), format!("{thick} + {len}")))?)?;
+        geo.StartAnimation(h!("Offset"), &expr(turn(format!("({wide} - {thick}) / 2"), format!("({room} - {thick} - {len}) / 2")))?)?;
+        let brush = c.CreateColorBrushWithColor(ui_color(l.colors.0))?;
         // The plain one goes round the colour wheel, so from grey to blue by way of green.
         let col = expr(format!("ColorLerpRGB(a, b, Clamp(s.x / {more}, 0, 1))"))?;
-        col.SetColorParameter(h!("a"), ui_color(dot))?;
-        col.SetColorParameter(h!("b"), ui_color(whole))?;
+        col.SetColorParameter(h!("a"), ui_color(l.colors.0))?;
+        col.SetColorParameter(h!("b"), ui_color(l.colors.1))?;
         brush.StartAnimation(h!("Color"), &col)?;
         let shape = c.CreateSpriteShapeWithGeometry(&geo)?;
         shape.SetFillBrush(&brush)?;
         let visual = c.CreateShapeVisual()?;
-        visual.SetSize(if flat { Vector2 { X: room, Y: thick } } else { Vector2 { X: thick, Y: room } })?;
+        visual.SetSize(if l.flat { Vector2 { X: room, Y: wide } } else { Vector2 { X: wide, Y: room } })?;
         visual.Shapes()?.Append(&shape)?;
         Ok(Stroke { visual, slide, more })
     }
@@ -466,9 +480,12 @@ impl Glass {
         v.StartAnimation(h!("Offset"), &x)
     }
 
-    /// Tie something to a point of the glass, so many pixels away from it: `(1.0, 0.5)` is the middle of its right edge.
+    /// Tie something to a point of the glass, so many pixels away from it: `(1.0, 0.5)` is the middle of its right edge. The
+    /// middle of an odd number of pixels is rounded down, so that what is on whole pixels stays there.
     pub fn hold(&self, v: &ContainerVisual, (fx, fy): (f32, f32), (dx, dy): (f32, f32)) -> Result<()> {
-        let x = self.expr(&HSTRING::from(format!("Vector3(g.px + g.w * ({fx} - g.ax) + {dx}, g.py + g.h * ({fy} - g.ay) + {dy}, 0)")))?;
+        let at = |f: f32, e: &str| if f == 0.5 { format!("Floor({e} + 0.01)") } else { e.to_string() };
+        let (x, y) = (at(fx, &format!("g.px + g.w * ({fx} - g.ax)")), at(fy, &format!("g.py + g.h * ({fy} - g.ay)")));
+        let x = self.expr(&HSTRING::from(format!("Vector3({x} + {dx}, {y} + {dy}, 0)")))?;
         v.StartAnimation(h!("Offset"), &x)
     }
     /// Light up as a whole, or no longer.

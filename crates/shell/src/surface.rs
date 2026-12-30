@@ -4,7 +4,7 @@ use crate::show::Playing;
 use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, sunk, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views::{self, topic, Still};
-use smooth_compose::glass::{dim, fade, go, scale, zoom, Slide, Stroke};
+use smooth_compose::glass::{dim, fade, go, scale, zoom, Line, Slide, Stroke};
 use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
@@ -1532,58 +1532,94 @@ impl Turn {
     }
 }
 
-/// So many dots at most. With more there is no telling them apart.
-const DOTS: usize = 5;
-/// How large a dot is, how long the stroke it grows into for what is shown, and how far their middles are apart.
-const DOT: (f32, f32, f32) = (3.0, 8.0, 7.5);
+/// So many dots are to be seen at most. The others are scrolled to.
+const DOTS: usize = 4;
+
+/// The dots in physical pixels. All of them are whole, and `thick`, `long` and `small` odd or even together, so that
+/// every dot has the same smooth edge all around.
+struct DotSizes {
+    thick: f32,
+    long: f32,
+    /// At an end where the list goes on.
+    small: f32,
+    pitch: f32,
+    /// From the end of the island to their middle.
+    at: f32,
+}
+impl DotSizes {
+    fn new(k: f32) -> DotSizes {
+        let thick = (4.4 * k).round().max(3.0);
+        let half = thick % 2.0 / 2.0;
+        DotSizes { thick, long: thick + (2.9 * k).round() * 2.0, small: thick - (thick / 4.0).floor() * 2.0, pitch: (8.8 * k).round(), at: (views::bar::DOTS_AT * k).round() + half }
+    }
+    /// How large dot `i` of `n` is, as a formula in which `q` is the place it is at, 0 being the first one that can be
+    /// seen. Beyond the ends it goes to nothing, and right before them it is small, unless there is no other after it.
+    fn size(&self, i: usize, n: usize, q: &str) -> String {
+        let r = self.small / self.thick;
+        let end = |last: bool, q: String| if last { format!("(1 + {q})") } else { format!("Min({r} * (1 + {q}), {r} + {} * {q})", 1.0 - r) };
+        format!("Min({}, {})", end(i == 0, q.into()), end(i + 1 == n, format!("({} - {q})", DOTS - 1)))
+    }
+}
 
 /// Tells that there is more to scroll to, and where one is. It lies on the glass, not on a page, so it stays while
 /// those change.
 struct Dots {
     host: ContainerVisual,
     all: Vec<Stroke>,
+    /// How far the list of them is scrolled, and the first one to be seen.
+    list: Slide,
+    from: usize,
+    pitch: f32,
     /// Which one of how many, and whether they lie beside each other.
     now: (usize, usize, bool),
     seen: bool,
 }
 impl Dots {
     fn new(cx: &Cx, glass: &Glass, now: (usize, usize, bool)) -> Result<Dots> {
-        let (k, c, m, flat) = (cx.scale, &cx.gfx.compositor, now.1.min(DOTS), now.2);
-        let host = c.CreateContainerVisual()?;
-        let at = views::bar::DOTS_AT * k;
-        // Its origin is the middle of all of them.
+        let (c, d, (_, n, flat)) = (&cx.gfx.compositor, DotSizes::new(cx.scale), now);
+        let (host, strip, list) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, Slide::new(cx.gfx)?);
+        let half = d.thick % 2.0 / 2.0;
+        // Where the first one is: they are around the middle.
+        let first = half - ((n.min(DOTS) - 1) as f32 * d.pitch / 2.0).floor();
         match (flat, cx.st.rtl) {
-            (true, _) => glass.hold(&host, (0.5, 1.0), (0.0, -at / 1.5))?,
-            (false, true) => glass.hold(&host, (0.0, 0.5), (at, 0.0))?,
-            (false, false) => glass.hold(&host, (1.0, 0.5), (-at, 0.0))?,
+            (true, _) => glass.hold(&host, (0.5, 1.0), (first, half - (d.at / 1.5).round()))?,
+            (false, true) => glass.hold(&host, (0.0, 0.5), (d.at, first))?,
+            (false, false) => glass.hold(&host, (1.0, 0.5), (-d.at, first))?,
         }
+        list.carries(&strip)?;
+        host.Children()?.InsertAtTop(&strip)?;
+        let line = Line { thick: d.thick, long: d.long, flat, colors: (cx.st.pal.faint, cx.st.pal.accent) };
         let mut all = vec![];
-        for i in 0..m {
-            let s = Stroke::new(cx.gfx, DOT.0 * k, DOT.1 * k, flat, (cx.st.pal.faint, cx.st.pal.accent))?;
-            let by = (i as f32 - (m - 1) as f32 / 2.0) * DOT.2 * k;
+        for i in 0..n {
+            let by = i as f32 * d.pitch;
+            let size = d.size(i, n, &format!("({i} + l.{} / {})", if flat { "x" } else { "y" }, d.pitch));
+            let s = Stroke::new(cx.gfx, line, (n > DOTS).then_some((&list, size.as_str())))?;
             if flat { s.place(by, 0.0) } else { s.place(0.0, by) }?;
-            host.Children()?.InsertAtTop(&s.visual)?;
+            strip.Children()?.InsertAtTop(&s.visual)?;
             all.push(s);
         }
         host.SetOpacity(0.0)?;
         glass.above.Children()?.InsertAtTop(&host)?;
-        let mut d = Dots { host, all, now, seen: false };
+        let mut d = Dots { host, all, list, from: 0, pitch: d.pitch, now, seen: false };
         d.go(Path::Jump)?;
         Ok(d)
     }
-    /// The one of what is shown grows, while the one before becomes a dot again.
+    /// The one of what is shown grows, while the one before becomes a dot again, and the list follows.
     fn go(&mut self, how: Path) -> Result<()> {
-        let at = dot(self.now.0, self.now.1).0;
+        let (at, n, flat) = self.now;
+        self.from = scrolled(self.from, at, n);
+        let by = -(self.from as f32) * self.pitch;
+        self.list.go(Instant::now(), if flat { (by, 0.0) } else { (0.0, by) }, how, Duration::ZERO)?;
         self.all.iter_mut().enumerate().try_for_each(|(i, s)| s.grow(i == at, how))
     }
     fn remove(&self, glass: &Glass) {
         let _ = glass.above.Children().and_then(|c| c.Remove(&self.host));
     }
 }
-/// Which dot is the long one, and how many there are. If there is more than dots, it stays in the middle on the way.
-fn dot(at: usize, n: usize) -> (usize, usize) {
-    let m = n.min(DOTS);
-    (at - at.saturating_sub(m / 2).min(n - m), m)
+/// The first dot to be seen, if it was `from` until now: only as far as it takes to have one more beside `at` in sight.
+fn scrolled(from: usize, at: usize, n: usize) -> usize {
+    let last = n.saturating_sub(DOTS);
+    from.min(at.saturating_sub(1)).max((at + 2).min(n).saturating_sub(DOTS)).min(last)
 }
 
 struct Old {
@@ -1671,7 +1707,7 @@ impl Surface {
             return Ok(());
         }
         let was = self.dots.as_ref().is_some_and(|d| d.seen);
-        if self.dots.as_ref().is_none_or(|d| (d.all.len(), d.now.2) != (dot(at, n).1, flat)) {
+        if self.dots.as_ref().is_none_or(|d| (d.now.1, d.now.2) != (n, flat)) {
             if let Some(d) = self.dots.take() {
                 d.remove(&self.glass);
             }
@@ -1930,11 +1966,27 @@ mod tests {
     }
 
     #[test]
-    fn the_long_dot_stays_in_the_middle_of_many() {
-        assert_eq!([0, 1, 2].map(|i| dot(i, 3)), [(0, 3), (1, 3), (2, 3)]);
-        assert_eq!([0, 1, 2, 3, 6, 7, 8].map(|i| dot(i, 9).0), [0, 1, 2, 2, 2, 3, 4]);
+    fn the_dots_scroll_so_that_there_is_one_beside_the_long_one() {
+        let run = |n: usize, all: &[usize]| all.iter().scan(0, |from, at| Some(std::mem::replace(from, scrolled(*from, *at, n))).map(|_| *from)).collect::<Vec<_>>();
+        assert_eq!(run(4, &[0, 1, 2, 3, 0]), [0; 5]);
+        assert_eq!(run(7, &[0, 1, 2, 3, 4, 5, 6]), [0, 0, 0, 1, 2, 3, 3]);
+        // The way back begins with those in sight.
+        assert_eq!(run(7, &[6, 5, 4, 3, 2, 1, 0, 6]), [3, 3, 3, 2, 1, 0, 0, 3]);
     }
-
+    #[test]
+    fn dots_lie_on_whole_pixels_at_every_scale() {
+        for screen in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
+            for size in [0.88, 1.0, 1.14, 1.3] {
+                let d = DotSizes::new(screen * size);
+                assert!([d.thick, d.long, d.small, d.pitch].iter().all(|x| x.fract() == 0.0));
+                assert!((d.long - d.thick) % 2.0 == 0.0 && (d.thick - d.small) % 2.0 == 0.0 && d.small * 2.0 >= d.thick);
+                assert!((d.at - d.thick / 2.0).fract() == 0.0);
+                // The long one does not touch those beside it.
+                assert!(d.pitch - (d.long + d.thick) / 2.0 >= 1.0, "{screen} {size}");
+            }
+        }
+        assert_eq!(DotSizes::new(1.14).thick, 5.0);
+    }
     #[test]
     fn ring_skips_glide_when_live_thumbnails_are_present() {
         let s = Some(Spring::new(18.0, 0.9));
