@@ -137,9 +137,10 @@ impl Slide {
 /// A stroke with round ends. It grows out of its middle, and is a dot as long as it has no length.
 pub struct Stroke {
     pub visual: ShapeVisual,
-    /// How much longer than a dot it is, across.
+    /// How much longer than a dot it is, as `x`, and how far the others push it, as `y`.
     slide: Slide,
     more: f32,
+    flat: bool,
 }
 /// How it looks, in physical pixels: `thick` as a dot, and `long` at most. `flat`: it lies instead of standing. The
 /// colours are those of a dot and of a whole stroke.
@@ -184,16 +185,32 @@ impl Stroke {
         let visual = c.CreateShapeVisual()?;
         visual.SetSize(if l.flat { Vector2 { X: room, Y: wide } } else { Vector2 { X: wide, Y: room } })?;
         visual.Shapes()?.Append(&shape)?;
-        Ok(Stroke { visual, slide, more })
+        Ok(Stroke { visual, slide, more, flat: l.flat })
     }
-    /// Have the middle of it there.
-    pub fn place(&self, x: f32, y: f32) -> Result<()> {
+    /// Have the middle of it so far along the row as long as nothing pushes it. `by`: how much further, as a formula in
+    /// which `l` is that slide.
+    pub fn place(&self, at: f32, by: Option<(&Slide, &str)>) -> Result<()> {
         let s = self.visual.Size()?;
-        self.visual.SetOffset(Vector3 { X: x - s.X / 2.0, Y: y - s.Y / 2.0, Z: 0.0 })
+        let (across, along) = if self.flat { (s.Y, s.X) } else { (s.X, s.Y) };
+        let (across, along) = (format!("{}", -across / 2.0), format!("{} + s.y + {}", at - along / 2.0, by.map_or("0", |b| b.1)));
+        let e = if self.flat { format!("Vector3({along}, {across}, 0)") } else { format!("Vector3({across}, {along}, 0)") };
+        let x = self.visual.Compositor()?.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
+        x.SetReferenceParameter(h!("s"), &self.slide.props)?;
+        if let Some((l, _)) = by {
+            x.SetReferenceParameter(h!("l"), &l.props)?;
+        }
+        self.visual.StartAnimation(h!("Offset"), &x)
     }
-    /// Become a whole stroke, or a dot again.
-    pub fn grow(&mut self, on: bool, how: Path) -> Result<()> {
-        self.slide.go(Instant::now(), (if on { self.more } else { 0.0 }, 0.0), how, Duration::ZERO)
+    /// Stroke `at` of a row is whole and the others are dots, and this is number `i`. All of them move together, so the
+    /// gaps between them stay even on the way.
+    pub fn stand(&mut self, i: usize, at: usize, how: Path) -> Result<()> {
+        let long = if i == at { self.more } else { 0.0 };
+        let push = match i.cmp(&at) {
+            std::cmp::Ordering::Less => 0.0,
+            std::cmp::Ordering::Equal => self.more / 2.0,
+            std::cmp::Ordering::Greater => self.more,
+        };
+        self.slide.go(Instant::now(), (long, push), how, Duration::ZERO)
     }
 }
 
@@ -481,11 +498,15 @@ impl Glass {
     }
 
     /// Tie something to a point of the glass, so many pixels away from it: `(1.0, 0.5)` is the middle of its right edge. The
-    /// middle of an odd number of pixels is rounded down, so that what is on whole pixels stays there.
-    pub fn hold(&self, v: &ContainerVisual, (fx, fy): (f32, f32), (dx, dy): (f32, f32)) -> Result<()> {
+    /// middle of an odd number of pixels is rounded down, so that what is on whole pixels stays there. `slide` moves it.
+    pub fn hold(&self, v: &ContainerVisual, (fx, fy): (f32, f32), (dx, dy): (f32, f32), slide: Option<&Slide>) -> Result<()> {
         let at = |f: f32, e: &str| if f == 0.5 { format!("Floor({e} + 0.01)") } else { e.to_string() };
         let (x, y) = (at(fx, &format!("g.px + g.w * ({fx} - g.ax)")), at(fy, &format!("g.py + g.h * ({fy} - g.ay)")));
-        let x = self.expr(&HSTRING::from(format!("Vector3({x} + {dx}, {y} + {dy}, 0)")))?;
+        let (sx, sy) = if slide.is_some() { ("s.x", "s.y") } else { ("0", "0") };
+        let x = self.expr(&HSTRING::from(format!("Vector3({x} + {dx} + {sx}, {y} + {dy} + {sy}, 0)")))?;
+        if let Some(s) = slide {
+            x.SetReferenceParameter(h!("s"), &s.props)?;
+        }
         v.StartAnimation(h!("Offset"), &x)
     }
     /// Light up as a whole, or no longer.

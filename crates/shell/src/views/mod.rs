@@ -247,7 +247,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         // All of it stays when a panel opens: see `still`.
         What::Island(i) if keeps_row(ui.st, *i) => {}
-        What::Island(i) => bar::draw(ui, *i),
+        What::Island(i) => bar::draw(ui, *i, false),
         What::Home => home::draw(ui),
         What::Player => home::draw_player(ui),
         What::Calendar => home::month(ui),
@@ -282,12 +282,15 @@ pub enum Still {
     Field,
     /// One of the buttons of an island, which is a tab while that is a panel. It gets the room beside them.
     Button(usize),
+    /// Those for the music in the pill, while the songs change.
+    Keys,
 }
 /// `row`: whether the panel has the buttons of its island.
 pub fn still(st: &State, sh: &Shared, ctx: Ctx, w: &What, row: bool) -> Vec<Still> {
     match w {
         _ if row || matches!(w, What::Island(i) if keeps_row(st, *i)) => (0..bar::buttons(st, sh, ctx, None).len()).map(Still::Button).collect(),
         What::Start => vec![Still::Field],
+        What::Island(Island::Pill) if bar::keys_stay(st, ctx) => vec![Still::Keys],
         _ => vec![],
     }
 }
@@ -295,12 +298,13 @@ pub fn draw_still(ui: &mut Ui, s: Still) {
     match s {
         Still::Field => start::field(ui),
         Still::Button(i) => bar::tab(ui, i),
+        Still::Keys => bar::keys(ui),
     }
 }
 /// All of it in one picture.
 pub fn draw_all(ui: &mut Ui, w: &What) {
     match w {
-        What::Island(i) => bar::draw(ui, *i),
+        What::Island(i) => bar::draw(ui, *i, true),
         _ => draw(ui, w),
     }
     if *w == What::Start {

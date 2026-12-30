@@ -512,6 +512,8 @@ pub struct Page {
     row: Option<Rect>,
     /// What stays may be smaller than the page: where it begins there.
     at: (f32, f32),
+    /// How far from the end of the glass it is tied to that, and its size then, in physical pixels.
+    tied: Option<(f32, f32, f32)>,
     /// The buttons among what stays are tabs, and this is one of them.
     tabs: Option<Tabs>,
     tab: Option<Tab>,
@@ -571,6 +573,7 @@ impl Page {
             part: None,
             row: None,
             at: (0.0, 0.0),
+            tied: None,
             tabs: None,
             tab: None,
             still: vec![],
@@ -731,11 +734,24 @@ impl Page {
                 self.still.push(Page { part: Some(*part), ..Page::new(cx, glass)? });
             }
             let s = &mut self.still[i];
-            let place = places.get(i).map_or(strip, |p| p.1);
+            let place = match part {
+                Still::Keys => views::bar::keys_at(cx.st, cx.ctx, at.w, at.h),
+                _ => places.get(i).map_or(strip, |p| p.1),
+            };
             s.at = (place.x, strip.y);
             match (&self.tabs, places.get(i)) {
                 (Some(t), Some(b)) => s.tab(cx, glass, t, &b.0, place.w, self.row.is_some())?,
                 _ => s.paint(cx, glass, w, rect(0.0, 0.0, place.w, place.h), false)?,
+            }
+            if *part == Still::Keys {
+                // The island changes its size with what is beside them, and they keep to its end.
+                let to = ((at.w - place.x) * cx.scale).round();
+                if s.tied.replace((to, s.size.w, s.size.h)) != Some((to, s.size.w, s.size.h)) {
+                    let ay = glass.anchor().1;
+                    for v in [&s.root, &s.above] {
+                        glass.hold(v, (1.0, ay), (-to, -s.size.h * ay), Some(&s.slide))?;
+                    }
+                }
             }
             self.out.spots.extend(s.out.spots.iter().cloned().map(|b| Spot { r: b.r.offset(place.x, strip.y), ..b }));
             self.out.edits.extend(s.out.edits.iter().cloned());
@@ -1466,7 +1482,7 @@ impl Page {
         }
     }
     /// Become a single picture. From now on there is one thing to move, however much is on the page.
-    fn freeze(&mut self, gfx: &Gfx, glass: &Glass) -> Result<()> {
+    fn freeze(&mut self, gfx: &Gfx, glass: &Glass, k: f32) -> Result<()> {
         if let Some((_, _, m)) = &self.marquee {
             m.stop()?;
         }
@@ -1479,6 +1495,12 @@ impl Page {
             v.SetOffset(Vector3::default())?;
             v.Parent()?.Children()?.Remove(v)?;
             whole.Children()?.InsertAtTop(v)?;
+        }
+        // What is tied to the end of the glass is tied to this picture of it instead.
+        for s in self.still.iter().filter(|s| s.tied.is_some()) {
+            let at = Vector3 { X: (s.at.0 * k).round(), Y: (s.at.1 * k).round(), Z: 0.0 };
+            s.root.SetOffset(at)?;
+            s.above.SetOffset(at)?;
         }
         let p: ContainerVisual = gfx.picture(&whole.cast()?, self.size.w, self.size.h)?.cast()?;
         glass.pin(&p, self.size.w, self.size.h, &self.slide)?;
@@ -1535,13 +1557,14 @@ impl Turn {
 /// So many dots are to be seen at most. The others are scrolled to.
 const DOTS: usize = 4;
 
-/// The dots in physical pixels. All of them are whole, and `thick`, `long` and `small` odd or even together, so that
+/// The dots in physical pixels. All numbers are whole, and `thick`, `long` and `small` odd or even together, so that
 /// every dot has the same smooth edge all around.
 struct DotSizes {
     thick: f32,
     long: f32,
     /// At an end where the list goes on.
     small: f32,
+    /// From one dot to the next one. The long one pushes those after it further away.
     pitch: f32,
     /// From the end of the island to their middle.
     at: f32,
@@ -1550,14 +1573,19 @@ impl DotSizes {
     fn new(k: f32) -> DotSizes {
         let thick = (4.4 * k).round().max(3.0);
         let half = thick % 2.0 / 2.0;
-        DotSizes { thick, long: thick + (2.9 * k).round() * 2.0, small: thick - (thick / 4.0).floor() * 2.0, pitch: (8.8 * k).round(), at: (views::bar::DOTS_AT * k).round() + half }
+        DotSizes { thick, long: thick + (2.9 * k).round() * 2.0, small: thick - (thick / 4.0).floor() * 2.0, pitch: thick + (3.5 * k).round(), at: (views::bar::DOTS_AT * k).round() + half }
     }
-    /// How large dot `i` of `n` is, as a formula in which `q` is the place it is at, 0 being the first one that can be
-    /// seen. Beyond the ends it goes to nothing, and right before them it is small, unless there is no other after it.
-    fn size(&self, i: usize, n: usize, q: &str) -> String {
+    /// How large dot `i` of `n` is, and how much further it is than its place, as formulas in which `q` is that place, 0
+    /// being the first one that can be seen. Beyond the ends it goes to nothing, and right before them it is small, unless
+    /// there is no other after it. What it loses there it keeps away from the end, not from the next dot.
+    fn size(&self, i: usize, n: usize, q: &str) -> (String, String) {
         let r = self.small / self.thick;
-        let end = |last: bool, q: String| if last { format!("(1 + {q})") } else { format!("Min({r} * (1 + {q}), {r} + {} * {q})", 1.0 - r) };
-        format!("Min({}, {})", end(i == 0, q.into()), end(i + 1 == n, format!("({} - {q})", DOTS - 1)))
+        let end = |last: bool, q: String| {
+            let all = if last { format!("1 + {q}") } else { format!("Min({r} * (1 + {q}), {r} + {} * {q})", 1.0 - r) };
+            format!("Clamp({all}, 0, 1)")
+        };
+        let (a, b) = (end(i == 0, q.into()), end(i + 1 == n, format!("({} - {q})", DOTS - 1)));
+        (format!("Min({a}, {b})"), format!("{} * ({b} - {a})", self.thick / 2.0))
     }
 }
 
@@ -1580,11 +1608,11 @@ impl Dots {
         let (host, strip, list) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?, Slide::new(cx.gfx)?);
         let half = d.thick % 2.0 / 2.0;
         // Where the first one is: they are around the middle.
-        let first = half - ((n.min(DOTS) - 1) as f32 * d.pitch / 2.0).floor();
+        let first = half + (d.thick / 2.0).floor() - (((n.min(DOTS) - 1) as f32 * d.pitch + d.long) / 2.0).floor();
         match (flat, cx.st.rtl) {
-            (true, _) => glass.hold(&host, (0.5, 1.0), (first, half - (d.at / 1.5).round()))?,
-            (false, true) => glass.hold(&host, (0.0, 0.5), (d.at, first))?,
-            (false, false) => glass.hold(&host, (1.0, 0.5), (-d.at, first))?,
+            (true, _) => glass.hold(&host, (0.5, 1.0), (first, half - (d.at / 1.5).round()), None)?,
+            (false, true) => glass.hold(&host, (0.0, 0.5), (d.at, first), None)?,
+            (false, false) => glass.hold(&host, (1.0, 0.5), (-d.at, first), None)?,
         }
         list.carries(&strip)?;
         host.Children()?.InsertAtTop(&strip)?;
@@ -1592,9 +1620,9 @@ impl Dots {
         let mut all = vec![];
         for i in 0..n {
             let by = i as f32 * d.pitch;
-            let size = d.size(i, n, &format!("({i} + l.{} / {})", if flat { "x" } else { "y" }, d.pitch));
+            let (size, off) = d.size(i, n, &format!("({i} + l.{} / {})", if flat { "x" } else { "y" }, d.pitch));
             let s = Stroke::new(cx.gfx, line, (n > DOTS).then_some((&list, size.as_str())))?;
-            if flat { s.place(by, 0.0) } else { s.place(0.0, by) }?;
+            s.place(by, (n > DOTS).then_some((&list, off.as_str())))?;
             strip.Children()?.InsertAtTop(&s.visual)?;
             all.push(s);
         }
@@ -1610,7 +1638,7 @@ impl Dots {
         self.from = scrolled(self.from, at, n);
         let by = -(self.from as f32) * self.pitch;
         self.list.go(Instant::now(), if flat { (by, 0.0) } else { (0.0, by) }, how, Duration::ZERO)?;
-        self.all.iter_mut().enumerate().try_for_each(|(i, s)| s.grow(i == at, how))
+        self.all.iter_mut().enumerate().try_for_each(|(i, s)| s.stand(i, at, how))
     }
     fn remove(&self, glass: &Glass) {
         let _ = glass.above.Children().and_then(|c| c.Remove(&self.host));
@@ -1811,7 +1839,7 @@ impl Surface {
             // Half a page must not stay behind.
             fill().inspect_err(|_| next.remove(&self.glass))?;
             if let Some(t) = turn {
-                self.turn(cx.gfx, before, next, stays, t)?;
+                self.turn((cx.gfx, cx.scale), before, next, stays, t)?;
                 self.head_for(cx, r, springs)?;
                 if t.from == (0.0, 0.0) {
                     // It only gets covered, which takes as long as the glass does.
@@ -1855,7 +1883,7 @@ impl Surface {
     /// All pages hang together like a strip of film. The next one is put at the end of it, and the whole
     /// strip moves until that one is in its place. Turning round halfway needs nothing special then.
     /// `stays`: what stays was there before, and is not part of it.
-    fn turn(&mut self, gfx: &Gfx, before: (What, String), mut next: Page, stays: bool, t: Turn) -> Result<()> {
+    fn turn(&mut self, (gfx, k): (&Gfx, f32), before: (What, String), mut next: Page, stays: bool, t: Turn) -> Result<()> {
         let now = Instant::now();
         let (dx, dy) = t.from;
         let here = self.page.slide.at(now);
@@ -1885,7 +1913,7 @@ impl Surface {
         let way = (here.0 + by.0, here.1 + by.1);
         next.clip(&self.glass, true)?;
         let mut page = std::mem::replace(&mut self.page, next);
-        page.freeze(gfx, &self.glass)?;
+        page.freeze(gfx, &self.glass, k)?;
         self.old.push(Old { what: before.0, shell: before.1, page, until: now });
         for o in &mut self.old {
             let at = o.page.slide.at(now);
@@ -1981,8 +2009,7 @@ mod tests {
                 assert!([d.thick, d.long, d.small, d.pitch].iter().all(|x| x.fract() == 0.0));
                 assert!((d.long - d.thick) % 2.0 == 0.0 && (d.thick - d.small) % 2.0 == 0.0 && d.small * 2.0 >= d.thick);
                 assert!((d.at - d.thick / 2.0).fract() == 0.0);
-                // The long one does not touch those beside it.
-                assert!(d.pitch - (d.long + d.thick) / 2.0 >= 1.0, "{screen} {size}");
+                assert!(d.pitch - d.thick >= 2.0, "{screen} {size}");
             }
         }
         assert_eq!(DotSizes::new(1.14).thick, 5.0);

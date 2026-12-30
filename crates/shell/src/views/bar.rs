@@ -98,6 +98,8 @@ struct Flow<'u, 'a, 'p> {
     /// Where its buttons are, and the only one to draw, if not all of them.
     parts: Vec<Part>,
     only: Option<usize>,
+    /// Leave out what is painted apart from this, as it stays: see `keys_stay`.
+    apart: bool,
 }
 /// One of several buttons of an island: where it begins and how wide it is.
 #[derive(Clone, Debug, PartialEq)]
@@ -122,7 +124,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     }
     /// Only to measure.
     fn over<'u>(sh: &'u Shared, c: Palette, h: f32, down: bool) -> Flow<'u, 'a, 'p> {
-        Flow { ui: None, sh, c, x: 0.0, h, down, open: None, parts: vec![], only: None }
+        Flow { ui: None, sh, c, x: 0.0, h, down, open: None, parts: vec![], only: None, apart: false }
     }
     fn size(&self) -> (f32, f32) {
         if self.down {
@@ -202,7 +204,8 @@ pub fn pill_height(st: &State, monitor: isize) -> f32 {
         _ => PILL_H,
     }
 }
-pub fn draw(ui: &mut Ui, i: Island) {
+/// `all`: also what is painted apart because it stays.
+pub fn draw(ui: &mut Ui, i: Island, all: bool) {
     let (st, ctx) = (ui.st, ui.ctx);
     let (sh, upright) = (ui.p.shared(), st.cfg.bar.edge.upright());
     if let Some(whole) = whole(st, i, ctx.monitor) {
@@ -229,7 +232,39 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
-    island(&mut Flow::new(Some(ui), sh, st, ctx, i), st, ctx, i);
+    let apart = !all && i == Island::Pill && keys_stay(st, ctx);
+    island(&mut Flow { apart, ..Flow::new(Some(ui), sh, st, ctx, i) }, st, ctx, i);
+}
+/// Whether the buttons for the music stay in the pill while one song takes the place of another.
+pub fn keys_stay(st: &State, ctx: Ctx) -> bool {
+    let down = st.cfg.bar.edge.upright() && !st.pill_lies(ctx.monitor);
+    st.pill(ctx.monitor) == Pill::Media && st.track.is_some() && st.cfg.pill.keys && !down && !st.rtl
+}
+/// Where they are in a pill of that size.
+pub fn keys_at(st: &State, ctx: Ctx, w: f32, h: f32) -> Rect {
+    let own = st.track.as_ref().map_or(0, |t| media_keys(st, t).len()) as f32 * KEY;
+    let end = AFTER_KEYS + if st.dots(ctx.monitor).is_some() { DOTS_AT } else { 0.0 };
+    rect(w - end - own, 0.0, own, h)
+}
+/// Only them, in an area of their own.
+pub fn keys(ui: &mut Ui) {
+    let (st, a) = (ui.st, ui.p.area());
+    let Some(t) = &st.track else { return };
+    for (i, (glyph, label, cmd)) in media_keys(st, t).into_iter().enumerate() {
+        ui.icon_button(rect(i as f32 * KEY, 0.0, KEY, a.h).center(KEY, KEY), glyph, label, Act::Media(cmd));
+    }
+}
+const KEY: f32 = 30.0;
+const AFTER_KEYS: f32 = 8.0;
+fn media_keys(st: &State, t: &smooth_platform::media::Track) -> Vec<(char, &'static str, Cmd)> {
+    let play = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
+    let all = [(t.can_prev, g::PREV, tr("Previous"), Cmd::Prev), (true, play.0, play.1, Cmd::Toggle), (t.can_next, g::NEXT, tr("Next"), Cmd::Next)];
+    let mut all: Vec<_> = all.into_iter().filter(|k| k.0).map(|k| (k.1, k.2, k.3)).collect();
+    if st.rtl {
+        // A song runs from left to right in every language.
+        all.reverse();
+    }
+    all
 }
 /// The buttons of the island with the time, which become the tabs of their panels. `open` is what shows there.
 pub fn buttons(st: &State, sh: &Shared, ctx: Ctx, open: Option<&What>) -> Vec<Part> {
@@ -1452,18 +1487,16 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             }
             f.gap(10.0);
             // They lie on the island, which opens the brief everywhere else.
-            let play = if t.playing { (g::PAUSE, tr("Pause")) } else { (g::PLAY, tr("Play")) };
-            let mut all = [(t.can_prev, g::PREV, tr("Previous"), Cmd::Prev), (true, play.0, play.1, Cmd::Toggle), (t.can_next, g::NEXT, tr("Next"), Cmd::Next)];
-            if st.rtl {
-                // A song runs from left to right in every language.
-                all.reverse();
-            }
-            for (_, glyph, label, cmd) in all.into_iter().filter(|k| k.0) {
-                f.add(30.0, |ui, r| {
-                    ui.icon_button(r.center(30.0, 30.0), glyph, label, Act::Media(cmd));
+            for (glyph, label, cmd) in media_keys(st, t) {
+                if f.apart {
+                    f.gap(KEY);
+                    continue;
+                }
+                f.add(KEY, |ui, r| {
+                    ui.icon_button(r.center(KEY, KEY), glyph, label, Act::Media(cmd));
                 });
             }
-            f.gap(8.0);
+            f.gap(AFTER_KEYS);
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
@@ -1864,9 +1897,28 @@ mod tests {
         // Two of the apps have room, so there is a button for the others too.
         let ctx = Ctx { apps: 2, ..crate::ui::tests::screen(1080.0) };
         let (w, h) = size(&st, &smooth_compose::Gfx::fonts().unwrap(), ctx, Island::Apps);
-        let out = easel.draw(&st, ctx, (w, h), |ui| draw(ui, Island::Apps));
+        let out = easel.draw(&st, ctx, (w, h), |ui| draw(ui, Island::Apps, true));
         let looks: Vec<_> = out.spots.iter().filter(|s| s.r.w <= SLOT).map(|s| (s.glow, s.hug.map(|h| (h.w, h.h, h.cx() - s.r.cx(), h.cy())))).collect();
         assert!(looks.len() == 5 && looks[0].1.is_some() && looks.iter().all(|l| *l == looks[0]), "{looks:?}");
+    }
+    #[test]
+    fn the_buttons_for_the_music_are_where_the_pill_has_room_for_them() {
+        use super::*;
+        let easel = crate::ui::tests::Easel::new();
+        let mut st = crate::ui::tests::state();
+        st.track = Some(smooth_platform::media::Track { can_next: true, can_prev: false, ..crate::state::tests::track("a", true) });
+        let ctx = crate::ui::tests::screen(1080.0);
+        assert!(keys_stay(&st, ctx));
+        let (w, h) = size(&st, &smooth_compose::Gfx::fonts().unwrap(), ctx, Island::Pill);
+        let keys = |all: bool| {
+            let out = easel.draw(&st, ctx, (w, h), |ui| draw(ui, Island::Pill, all));
+            out.spots.iter().filter(|s| matches!(s.act, Act::Media(_))).map(|s| s.r).collect::<Vec<_>>()
+        };
+        // Painted apart, they are not in the page that goes when the song does.
+        assert!(keys(false).is_empty());
+        let (all, at) = (keys(true), keys_at(&st, ctx, w, h));
+        assert_eq!(all.len(), 2);
+        assert!((all[0].x - at.x).abs() < 0.01 && (all[1].right() - at.right()).abs() < 0.01, "{all:?} {at:?}");
     }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {
