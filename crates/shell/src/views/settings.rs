@@ -709,7 +709,7 @@ fn bar(l: &mut List) {
     if !cfg.bar.edge.upright() {
         l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
     }
-    l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
+    l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Off") => Scrolling::Off, tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
 }
 
 fn islands(l: &mut List) {

@@ -114,7 +114,8 @@ choice!(
 );
 choice!(
     /// What the wheel does over the bar: change the volume, over the pill and the status, or go to another virtual desktop.
-    Scrolling { Volume, Desktops }
+    /// `Off`: neither, also not over the island of the desktops.
+    Scrolling { Volume, Desktops, Off }
 );
 choice!(
     /// When the status island names the language of the keyboard. `Auto`: when there is something to choose from.
