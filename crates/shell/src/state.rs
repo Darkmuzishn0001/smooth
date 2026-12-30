@@ -1536,10 +1536,20 @@ impl State {
         self.backwards = by < 0;
         true
     }
-    /// Is there more than one thing to scroll to in the pill?
-    pub fn scrolls(&self) -> bool {
-        let events = self.coming().len();
-        events > 0 && events + self.music().is_some() as usize > 1 && matches!(self.pill_rest(), Pill::Media | Pill::Next(..))
+    /// Which of the things to scroll to in the pill it is at, and how many there are, if there are several.
+    pub fn stops(&self) -> Option<(usize, usize)> {
+        let (all, music) = (self.coming(), self.music().is_some() as usize);
+        let at = match self.pill_rest() {
+            Pill::Media => 0,
+            Pill::Next(start, title) => all.iter().position(|e| *e == (start, title.as_str()))? + music,
+            _ => return None,
+        };
+        let n = all.len() + music;
+        (!all.is_empty() && n > 1).then_some((at, n))
+    }
+    /// The same, if that is what the pill of this screen shows.
+    pub fn dots(&self, monitor: isize) -> Option<(usize, usize)> {
+        self.stops().filter(|_| self.pill(monitor) == self.pill_rest())
     }
     /// How many seconds are left until an event, once that is worth counting.
     pub fn counted(&self, start: i64) -> Option<i64> {
@@ -1764,12 +1774,15 @@ pub mod tests {
         st.events = vec![at(17, "Call"), at(8, "Over"), at(12, "Lunch"), at(12, "Lunch"), at(33, "Tomorrow")];
         let next = |h: i64, title: &str| Pill::Next(d.at(h * 60), title.into());
         assert_eq!(st.pill(0), next(12, "Lunch"));
+        assert_eq!(st.dots(0), Some((0, 2)));
         assert!(st.turn_pill(1, true) && st.pill(0) == next(17, "Call"));
+        assert_eq!(st.dots(0), Some((1, 2)));
         assert!(st.turn_pill(1, true) && st.pill(0) == next(12, "Lunch"));
         // Music that plays comes first, and is one of the things to scroll to.
         st.scrolled = None;
         st.track = Some(track("songs", true));
         assert_eq!(st.pill(0), Pill::Media);
+        assert_eq!(st.dots(0), Some((0, 3)));
         assert!(st.turn_pill(-1, true) && st.backwards && st.pill(0) == next(17, "Call"));
         assert!(st.turn_pill(1, true) && st.pill(0) == Pill::Media);
         // The seconds count for the last half hour only, and nothing is left when it is over.
@@ -1778,7 +1791,7 @@ pub mod tests {
         assert_eq!(st.counted(d.at(17 * 60)), Some(61));
         (st.now, st.track, st.scrolled) = (d.at(17 * 60 + 6), None, None);
         assert_eq!(st.pill(0), Pill::Idle);
-        assert!(!st.turn_pill(1, true));
+        assert!(!st.turn_pill(1, true) && st.dots(0).is_none());
     }
     #[test]
     fn a_stopwatch_counts_up_and_never_ends() {

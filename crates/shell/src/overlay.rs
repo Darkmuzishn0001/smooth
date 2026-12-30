@@ -692,6 +692,7 @@ impl Overlay {
         let switches = grown.zip(panel.as_ref()).is_some_and(|((owner, _), p)| old.iter().any(|(i, s)| *i == owner && !matches!(s.what, What::Island(_)) && s.what != p.what));
         // The pill has something else to tell, such as a notification.
         let pill = What::Island(Island::Pill);
+        let flat = self.edge.upright() && !st.pill_lies(cx.ctx.monitor);
         let news = !crosses && old.iter().any(|(i, s)| *i == Island::Pill && s.has_news(&cx, &pill)) && grown.is_none_or(|(owner, _)| owner != Island::Pill);
         for (i, r) in &places {
             let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
@@ -744,6 +745,9 @@ impl Overlay {
                     let mut update = || -> Result<()> {
                         // It is raised in any case: when painting is tried again, it counts as open already.
                         let painted = s.update(&cx, &what, *r, dirty, springs, turn);
+                        if *i == Island::Pill {
+                            s.dots(&cx, st.dots(cx.ctx.monitor).filter(|_| what == pill), flat)?;
+                        }
                         if opens || held {
                             s.glass.lift((0.0, 0.0), motion.feedback())?;
                             // Panels lie above the other islands.
@@ -764,7 +768,10 @@ impl Overlay {
                     // Over the edge, as when it comes alone.
                     let slides = *i == Island::Pill && what == What::Island(*i);
                     let make = || -> Result<(Surface, Carrier)> {
-                        let s = Surface::new(&cx, &self.style, size, &what, *r, grow, row)?;
+                        let mut s = Surface::new(&cx, &self.style, size, &what, *r, grow, row)?;
+                        if *i == Island::Pill {
+                            s.dots(&cx, st.dots(cx.ctx.monitor).filter(|_| what == pill), flat)?;
+                        }
                         let c = Carrier::new(&self.gfx, &s.glass)?;
                         self.bars.Children()?.InsertAtTop(&c.visual)?;
                         Ok((s, c))

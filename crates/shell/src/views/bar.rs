@@ -725,7 +725,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill if f.down => return brief(f, st, st.pill(ctx.monitor)),
+        Island::Pill if f.down => {
+            brief(f, st, st.pill(ctx.monitor));
+            if st.dots(ctx.monitor).is_some() {
+                f.gap(DOTS_AT / 2.0);
+            }
+            return;
+        }
         Island::Pill => return pill(f, st, ctx),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
@@ -1341,16 +1347,23 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
     ui.out.verse = Some((high, line.into(), Ui::style(size, 600, ui.c.text, Align::Center)));
     ui.center(&below, rect(r.x, 24.0, r.w, 15.0), 11.0, 400, ui.c.dim);
 }
+/// How far from the end of the pill the dots are that tell of more. It gets longer by as much.
+pub const DOTS_AT: f32 = 12.0;
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let now = st.pill(ctx.monitor);
     let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint) {
         let mut below = Flow::over(f.sh, f.c, f.h, false);
-        says(&mut below, st, ctx, st.pill_below(ctx.monitor), 0.0);
-        below.x.ceil()
+        let what = st.pill_below(ctx.monitor);
+        let dots = st.stops().is_some() && what == st.pill_rest();
+        says(&mut below, st, ctx, what, 0.0);
+        below.x.ceil() + if dots { DOTS_AT } else { 0.0 }
     } else {
         0.0
     };
     says(f, st, ctx, now, wide);
+    if st.dots(ctx.monitor).is_some() {
+        f.gap(DOTS_AT);
+    }
 }
 /// What comes up only for a moment stays as `wide` as what was there, as far as it can, so that the neighbours keep their places.
 fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {

@@ -144,6 +144,9 @@ pub struct Glass {
     fill: SpriteVisual,
     /// Hardly a trace of white, and only while the glass is drawn anew.
     veil: SpriteVisual,
+    /// Over all of it while it is pointed at as a whole. It stays while the content changes places.
+    light: SpriteVisual,
+    lit: Cell<bool>,
     shadow: SpriteVisual,
     rim: ShapeVisual,
     body: ContainerVisual,
@@ -216,10 +219,11 @@ impl Glass {
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
         body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
-        let (fill, veil) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        let (fill, veil, light) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
+        light.SetOpacity(0.0)?;
         veil.SetBrush(&c.CreateColorBrushWithColor(windows::UI::Color { A: 1, R: 255, G: 255, B: 255 })?)?;
         veil.SetOpacity(0.0)?;
-        for v in [&fill, &veil] {
+        for v in [&fill, &veil, &light] {
             v.StartAnimation(h!("Offset"), &pos3)?;
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
@@ -260,6 +264,8 @@ impl Glass {
             parts,
             fill,
             veil,
+            light,
+            lit: Cell::new(false),
             shadow,
             rim,
             body,
@@ -409,6 +415,22 @@ impl Glass {
         x.SetReferenceParameter(h!("g"), &self.props)?;
         x.SetReferenceParameter(h!("s"), &slide.props)?;
         v.StartAnimation(h!("Offset"), &x)
+    }
+
+    /// Tie something to a point of the glass, so many pixels away from it: `(1.0, 0.5)` is the middle of its right edge.
+    pub fn hold(&self, v: &ContainerVisual, (fx, fy): (f32, f32), (dx, dy): (f32, f32)) -> Result<()> {
+        let x = self.expr(&HSTRING::from(format!("Vector3(g.px + g.w * ({fx} - g.ax) + {dx}, g.py + g.h * ({fy} - g.ay) + {dy}, 0)")))?;
+        v.StartAnimation(h!("Offset"), &x)
+    }
+    /// Light up as a whole, or no longer.
+    pub fn shine(&self, on: Option<Color>, time: Duration) -> Result<()> {
+        if self.lit.replace(on.is_some()) == on.is_some() {
+            return Ok(());
+        }
+        if let Some(c) = on {
+            self.light.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(c))?)?;
+        }
+        fade(&self.light, None, on.is_some() as u8 as f32, time, Duration::ZERO)
     }
 
     /// Have something show only while the glass is large: not at all up to a height of `from`, and wholly from `to` on.

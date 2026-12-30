@@ -1532,6 +1532,70 @@ impl Turn {
     }
 }
 
+/// So many dots at most. With more there is no telling them apart.
+const DOTS: usize = 5;
+/// How large a dot is, how long that of what is shown, and what lies between them.
+const DOT: (f32, f32, f32) = (3.5, 8.0, 3.0);
+
+/// Tells that there is more to scroll to, and where one is. It lies on the glass, not on a page, so it stays while
+/// those change.
+struct Dots {
+    host: ContainerVisual,
+    /// The long one comes last.
+    all: Vec<(Frame, Slide)>,
+    /// Which one of how many, and whether they lie beside each other.
+    now: (usize, usize, bool),
+    seen: bool,
+}
+impl Dots {
+    fn new(cx: &Cx, glass: &Glass, now: (usize, usize, bool)) -> Result<Dots> {
+        let (k, c, m, flat) = (cx.scale, &cx.gfx.compositor, now.1.min(DOTS), now.2);
+        let host = c.CreateContainerVisual()?;
+        let long = ((m - 1) as f32 * (DOT.0 + DOT.2) + DOT.1) * k;
+        let end = if cx.st.rtl { (0.0, views::bar::DOTS_AT * k) } else { (1.0, -views::bar::DOTS_AT * k) };
+        if flat {
+            glass.hold(&host, (0.5, 1.0), (-long / 2.0, -(views::bar::DOTS_AT / 1.5 + DOT.0 / 2.0) * k))?;
+        } else {
+            glass.hold(&host, (end.0, 0.5), (end.1 - DOT.0 / 2.0 * k, -long / 2.0))?;
+        }
+        let mut all = vec![];
+        for i in 0..m {
+            let (l, col) = if i + 1 == m { (DOT.1, cx.st.pal.accent) } else { (DOT.0, cx.st.pal.faint) };
+            let (w, h) = if flat { (l * k, DOT.0 * k) } else { (DOT.0 * k, l * k) };
+            let (f, s, v) = (Frame::new(cx.gfx, (w, h), 0.0, col)?, Slide::new(cx.gfx)?, c.CreateContainerVisual()?);
+            f.go(rect(0.0, 0.0, w, h), DOT.0 * k / 2.0, None, Duration::ZERO)?;
+            v.Children()?.InsertAtTop(&f.visual)?;
+            s.carries(&v)?;
+            host.Children()?.InsertAtTop(&v)?;
+            all.push((f, s));
+        }
+        host.SetOpacity(0.0)?;
+        glass.above.Children()?.InsertAtTop(&host)?;
+        let mut d = Dots { host, all, now, seen: false };
+        d.go(cx, Path::Jump)?;
+        Ok(d)
+    }
+    /// Every one to its place. Only what the long one passes has to make room for it.
+    fn go(&mut self, cx: &Cx, how: Path) -> Result<()> {
+        let (now, at) = (Instant::now(), dot(self.now.0, self.now.1).0);
+        let last = self.all.len() - 1;
+        for (i, (_, s)) in self.all.iter_mut().enumerate() {
+            let before = if i == last { at } else { i };
+            let y = (before as f32 * (DOT.0 + DOT.2) + if i < last && i >= at { DOT.1 + DOT.2 } else { 0.0 }) * cx.scale;
+            s.go(now, if self.now.2 { (y, 0.0) } else { (0.0, y) }, how, Duration::ZERO)?;
+        }
+        Ok(())
+    }
+    fn remove(&self, glass: &Glass) {
+        let _ = glass.above.Children().and_then(|c| c.Remove(&self.host));
+    }
+}
+/// Which dot is the long one, and how many there are. If there is more than dots, it stays in the middle on the way.
+fn dot(at: usize, n: usize) -> (usize, usize) {
+    let m = n.min(DOTS);
+    (at - at.saturating_sub(m / 2).min(n - m), m)
+}
+
 struct Old {
     what: What,
     /// See `views::Key`.
@@ -1547,6 +1611,7 @@ pub struct Surface {
     pub swapped: bool,
     pub glass: Glass,
     pub page: Page,
+    dots: Option<Dots>,
     /// Pages on their way out.
     old: Vec<Old>,
     /// The page is still sliding in.
@@ -1579,6 +1644,7 @@ impl Surface {
             page: Page::new(cx, &glass)?,
             glass,
             old: vec![],
+            dots: None,
             slides: false,
             owed: 0,
             cut: None,
@@ -1595,6 +1661,41 @@ impl Surface {
         Shape { rect: px(r, cx.scale), radius: if self.row.is_some() { 24.0 * cx.st.cfg.look.corners / 100.0 } else { views::radius(cx.st, &self.what, (r.w, r.h)) } * cx.scale }
     }
     /// Whether showing `what` turns the page, although it is the same island or panel.
+    /// Light up what is pointed at.
+    pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
+        // In the pill one thing pushes out the other. Its light is not a part of either.
+        let whole = |r: Rect| r.w >= self.rect.w - 0.5 && r.h >= self.rect.h - 0.5;
+        let all = cx.st.pal.edge.is_none() && self.what == What::Island(Island::Pill) && p.and_then(|p| self.page.place(p)).is_some_and(whole);
+        self.glass.shine(all.then_some(cx.st.pal.glow), cx.motion.content_in().mul_f32(0.6))?;
+        self.page.hover(cx, p.filter(|_| !all))
+    }
+    /// Show which one of how many this is, if there are several. `flat`: beside each other.
+    pub fn dots(&mut self, cx: &Cx, which: Option<(usize, usize)>, flat: bool) -> Result<()> {
+        let Some((at, n)) = which else {
+            let Some(d) = self.dots.as_mut().filter(|d| d.seen) else { return Ok(()) };
+            d.seen = false;
+            return fade(&d.host, None, 0.0, cx.motion.content_out(), Duration::ZERO);
+        };
+        let now = (at, n, flat);
+        if self.dots.as_ref().is_some_and(|d| d.seen && d.now == now) {
+            return Ok(());
+        }
+        let was = self.dots.as_ref().is_some_and(|d| d.seen);
+        if self.dots.as_ref().is_none_or(|d| (d.all.len(), d.now.2) != (dot(at, n).1, flat)) {
+            if let Some(d) = self.dots.take() {
+                d.remove(&self.glass);
+            }
+            self.dots = Some(Dots::new(cx, &self.glass, now)?);
+        }
+        let d = self.dots.as_mut().unwrap();
+        (d.now, d.seen) = (now, true);
+        d.go(cx, if was { cx.motion.switch() } else { Path::Jump })?;
+        if was {
+            d.host.SetOpacity(1.0)
+        } else {
+            fade(&d.host, None, 1.0, cx.motion.content_in(), Duration::ZERO)
+        }
+    }
     pub fn has_news(&self, cx: &Cx, what: &What) -> bool {
         self.what == *what && views::change(&self.key, &views::key(cx.st, what, cx.ctx.monitor)) == views::Change::Page
     }
@@ -1775,6 +1876,10 @@ impl Surface {
             o.page.remove(&self.glass);
         }
         self.slides = false;
+        if let Some(d) = self.dots.take() {
+            d.remove(&self.glass);
+            self.dots(cx, d.seen.then_some((d.now.0, d.now.1)), d.now.2)?;
+        }
         let mut next = Page::new(cx, &self.glass)?;
         next.row = self.row;
         next.paint(cx, &self.glass, &self.what, self.rect, false).inspect_err(|_| next.remove(&self.glass))?;
@@ -1832,6 +1937,12 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_long_dot_stays_in_the_middle_of_many() {
+        assert_eq!([0, 1, 2].map(|i| dot(i, 3)), [(0, 3), (1, 3), (2, 3)]);
+        assert_eq!([0, 1, 2, 3, 6, 7, 8].map(|i| dot(i, 9).0), [0, 1, 2, 2, 2, 3, 4]);
     }
 
     #[test]
