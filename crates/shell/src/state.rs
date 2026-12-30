@@ -1387,18 +1387,22 @@ impl State {
     }
     /// What it shows when nothing has just happened. That can last for hours.
     pub fn pill_rest(&self) -> Pill {
+        let busy = !self.busy_agents().is_empty();
         if self.timer.is_some() {
             Pill::Timer
         } else if let Some(what) = self.scrolled_to() {
             what
-        } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
+        } else if self.music().is_some() && self.keys.is_some_and(|k| k.hold) {
             Pill::Media
-        } else if let Some((start, title)) = self.next_event().filter(|e| e.0 <= self.now + 3600 || self.busy_agents().is_empty()) {
+        } else if let Some((start, title)) = self.next_event().filter(|e| e.0 <= self.now + COUNTED) {
+            // Only what is about to begin comes before the music.
             Pill::Next(start, title.into())
-        } else if !self.busy_agents().is_empty() {
-            Pill::Agents
-        } else if self.music().is_some() && self.gives_way().is_none_or(|t| t > Instant::now()) {
+        } else if self.music().is_some_and(|t| t.playing || !busy && self.gives_way().is_none_or(|t| t > Instant::now())) {
             Pill::Media
+        } else if let Some((start, title)) = self.next_event().filter(|e| e.0 <= self.now + 3600 || !busy) {
+            Pill::Next(start, title.into())
+        } else if busy {
+            Pill::Agents
         } else {
             Pill::Idle
         }
@@ -1408,7 +1412,7 @@ impl State {
     pub fn between_songs(&self, next: Option<&os::media::Track>, open: bool) -> bool {
         let Some(now) = &self.track else { return false };
         let Some(next) = next else { return true };
-        !open && now.playing && !next.playing && now.app == next.app && (self.next_event().is_some() || !self.busy_agents().is_empty())
+        !open && now.playing && !next.playing && now.app == next.app && !self.busy_agents().is_empty()
     }
     /// How long the pill shows what has become of the music, if that is news.
     pub fn song_news(&self, next: Option<&os::media::Track>) -> Option<Duration> {
@@ -1816,6 +1820,17 @@ pub mod tests {
         assert_eq!(st.dots(0), Some((0, 3)));
         assert!(st.turn_pill(-1) && st.backwards && st.pill(0) == next(17, "Call"));
         assert!(st.turn_pill(1) && st.pill(0) == Pill::Media);
+        // So does silent music, until one is about to begin.
+        st.scrolled = None;
+        for playing in [false, true] {
+            st.track = Some(track("songs", playing));
+            st.now = d.at(11 * 60 + 29);
+            assert_eq!(st.pill(0), Pill::Media);
+            st.now = d.at(11 * 60 + 30);
+            assert_eq!(st.pill(0), next(12, "Lunch"));
+            assert!(st.turn_pill(-1) && st.pill(0) == Pill::Media, "it can still be scrolled to");
+            st.scrolled = None;
+        }
         // The seconds count for the last half hour only, and nothing is left when it is over.
         assert_eq!(st.counted(d.at(17 * 60)), None);
         st.second_hand = d.at(17 * 60) - 61;
@@ -1900,7 +1915,9 @@ pub mod tests {
         assert!(st.between_songs(None, false) && !st.between_songs(Some(&track("a", true)), false));
         assert!(!st.between_songs(Some(&paused), false), "the song stays in the pill anyway");
         st.now = Date::new(2026, 12, 24).at(14 * 60 + 30);
-        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 600 }];
+        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 7200 }];
+        assert!(!st.between_songs(Some(&paused), false), "also with an event later on");
+        st.agents = Some(vec![Agent { id: "x".into(), title: "x".into(), project: String::new(), run: String::new(), phase: Phase::Approval, by: Maker::T3, within: vec![] }]);
         assert!(st.between_songs(Some(&paused), false));
         assert!(!st.between_songs(Some(&paused), true) && !st.between_songs(Some(&other), false));
     }
