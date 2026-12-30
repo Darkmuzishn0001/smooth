@@ -83,8 +83,6 @@ pub enum Tick {
     Tip,
     /// The pointer has rested on the music in the pill.
     Keys,
-    /// On to the next event in the pill.
-    Event,
     /// The next line of the song.
     Line,
     /// Ask for the words of what has been playing for a moment.
@@ -814,17 +812,6 @@ impl App {
     fn shows(&self, which: impl Fn(Island) -> bool) -> bool {
         self.visible && self.screens.iter().any(|s| s.side == Side::Here && s.bar.iter().any(|b| which(b.0)))
     }
-    /// Have the pill go on to the next event by itself, but not while it is pointed at.
-    pub fn events_go_on(&mut self) {
-        let pointed = matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _)));
-        // An upright pill lies down for every one of them, so there they only change by hand.
-        let still = pointed || self.st.cfg.bar.edge.upright() || self.st.scrolled.is_some_and(|s| s.1 > Instant::now());
-        if still || self.st.coming().len() < 2 || !self.sees(|p| matches!(p, Pill::Next(..))) {
-            self.cancel(Tick::Event);
-        } else if !self.waiting(Tick::Event) {
-            self.after(Tick::Event, 6000);
-        }
-    }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         self.media_keys();
@@ -897,7 +884,6 @@ impl App {
             // It has stood still while nobody could see it.
             self.after(Tick::Second, if self.st.second_hand < util::local_now() { 0 } else { 1005 - into as u64 });
         }
-        self.events_go_on();
         let light = self.tells_brightness();
         smooth_platform::indicator::replace(light, || self.link.post(Msg::Brightness));
         // When does what the pill shows run out?
@@ -1002,13 +988,6 @@ impl App {
                     .map(|by| (by, self.st.wins.iter().map(|w| w.pid).collect())),
                 };
                 let _ = self.to.stats.send(Some(ask));
-            }
-            Tick::Event => {
-                if self.st.turn_pill(1, false) {
-                    // Nobody asked for it, so it does not have to stay.
-                    self.st.scrolled = None;
-                    self.dirty |= topic::PILL;
-                }
             }
             Tick::Song => {
                 let t = self.next_track.take();

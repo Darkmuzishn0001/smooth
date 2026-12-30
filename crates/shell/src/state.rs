@@ -4,7 +4,7 @@ use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::calendars::{self, Day};
 use smooth_core::color::{Color, Contrast, Palette};
-use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, Config, Corner, DateShows, Hide, Island, Previews, Profile, Saving, Several, Tool, TrayDrop};
+use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, CalendarApp, Config, Corner, DateShows, Hide, Island, Previews, Profile, Saving, Several, Tool, TrayDrop};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -340,8 +340,10 @@ pub enum Act {
     Forecast(usize),
     Month,
     EventDelete(usize),
-    /// Show an event of a calendar in the app for that.
-    EventOpen(usize),
+    /// Show an event in the app for calendars.
+    EventOpen(Rc<Event>),
+    /// To the program that plays.
+    Player,
     Field(Field),
     Submit(Field),
     Slide(Slide),
@@ -1495,11 +1497,12 @@ impl State {
     pub fn alerts(&self, monitor: isize) -> bool {
         !self.blinking.is_empty() || self.tasks_on(monitor).iter().any(|t| self.alert(t))
     }
-    /// The event the pill is at, or else the next one.
+    /// The event somebody has scrolled to in the pill, or else the next one. That takes over again once it is about to begin.
     fn next_event(&self) -> Option<(i64, &str)> {
         let all = self.coming();
         let at = self.at_event.as_ref().and_then(|a| all.iter().find(|e| (e.0, e.1) == (a.0, a.1.as_str())));
-        at.or(all.first()).copied()
+        let near = all.first().filter(|e| e.0 <= self.now + COUNTED && self.scrolled.is_none_or(|s| s.1 <= Instant::now()));
+        near.or(at).or(all.first()).copied()
     }
     /// What still begins today or within the hour, own events included, in order.
     pub fn coming(&self) -> Vec<(i64, &str)> {
@@ -1521,10 +1524,10 @@ impl State {
             self.next_event().map(|(start, title)| Pill::Next(start, title.into()))
         }
     }
-    /// Go on by so many of what the pill can show: the music, if `music`, and the events of today. Is there another one?
-    pub fn turn_pill(&mut self, by: isize, music: bool) -> bool {
+    /// Go on by so many of what the pill can show: the music and the events of today. Is there another one?
+    pub fn turn_pill(&mut self, by: isize) -> bool {
         let shown = self.pill_rest();
-        let music = music && self.music().is_some();
+        let music = self.music().is_some();
         let all: Vec<_> = self.coming().into_iter().map(|e| (e.0, e.1.to_string())).collect();
         let n = all.len() + music as usize;
         if all.is_empty() || n < 2 || !matches!(shown, Pill::Media | Pill::Next(..)) {
@@ -1561,6 +1564,12 @@ impl State {
     /// How many seconds are left until an event, once that is worth counting.
     pub fn counted(&self, start: i64) -> Option<i64> {
         Some(start - self.now.max(self.second_hand)).filter(|s| (1..=COUNTED).contains(s))
+    }
+    /// What opens an event of the pill in the app for calendars, if there is one.
+    pub fn event_opens(&self, start: i64, title: &str) -> Option<Act> {
+        let own = || Event { title: title.into(), start, end: start, ..Default::default() };
+        let event = || self.events.iter().find(|e| (e.start, e.title.as_str()) == (start, title)).cloned().unwrap_or_else(own);
+        (self.cfg.home.calendar_app != CalendarApp::Nothing).then(|| Act::EventOpen(Rc::new(event())))
     }
     /// The address of the video call that starts then, once it is time to go there.
     pub fn call(&self, start: i64) -> Option<&String> {
@@ -1782,23 +1791,38 @@ pub mod tests {
         let next = |h: i64, title: &str| Pill::Next(d.at(h * 60), title.into());
         assert_eq!(st.pill(0), next(12, "Lunch"));
         assert_eq!(st.dots(0), Some((0, 2)));
-        assert!(st.turn_pill(1, true) && st.pill(0) == next(17, "Call"));
+        assert!(st.turn_pill(1) && st.pill(0) == next(17, "Call"));
         assert_eq!(st.dots(0), Some((1, 2)));
-        assert!(st.turn_pill(1, true) && st.pill(0) == next(12, "Lunch"));
+        assert!(st.turn_pill(1) && st.pill(0) == next(12, "Lunch"));
+        // The next one is back when it is about to begin, unless somebody is looking through them.
+        assert!(st.turn_pill(1) && st.pill(0) == next(17, "Call"));
+        st.now = d.at(11 * 60 + 40);
+        assert_eq!(st.pill(0), next(17, "Call"));
+        st.scrolled = None;
+        assert_eq!(st.pill(0), next(12, "Lunch"));
+        st.now = d.at(9 * 60);
+        assert_eq!(st.pill(0), next(17, "Call"));
+        st.at_event = None;
+        // Its sign goes to the event itself, and for one of your own to the app.
+        assert!(st.event_opens(d.at(720), "Lunch").is_none());
+        st.cfg.home.calendar_app = CalendarApp::Notion;
+        st.events[2].uid = "a".into();
+        let uid = |title: &str| st.event_opens(d.at(720), title).map(|a| if let Act::EventOpen(e) = a { e.uid.clone() } else { "?".into() });
+        assert_eq!((uid("Lunch"), uid("Mine")), (Some("a".into()), Some("".into())));
         // Music that plays comes first, and is one of the things to scroll to.
         st.scrolled = None;
         st.track = Some(track("songs", true));
         assert_eq!(st.pill(0), Pill::Media);
         assert_eq!(st.dots(0), Some((0, 3)));
-        assert!(st.turn_pill(-1, true) && st.backwards && st.pill(0) == next(17, "Call"));
-        assert!(st.turn_pill(1, true) && st.pill(0) == Pill::Media);
+        assert!(st.turn_pill(-1) && st.backwards && st.pill(0) == next(17, "Call"));
+        assert!(st.turn_pill(1) && st.pill(0) == Pill::Media);
         // The seconds count for the last half hour only, and nothing is left when it is over.
         assert_eq!(st.counted(d.at(17 * 60)), None);
         st.second_hand = d.at(17 * 60) - 61;
         assert_eq!(st.counted(d.at(17 * 60)), Some(61));
         (st.now, st.track, st.scrolled) = (d.at(17 * 60 + 6), None, None);
         assert_eq!(st.pill(0), Pill::Idle);
-        assert!(!st.turn_pill(1, true) && st.dots(0).is_none());
+        assert!(!st.turn_pill(1) && st.dots(0).is_none());
     }
     #[test]
     fn a_stopwatch_counts_up_and_never_ends() {

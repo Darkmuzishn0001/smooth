@@ -167,6 +167,8 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            // One that cannot be found leaves you with what the pill opens.
+            Act::Player => self.act(crate::views::home::player(&self.st).unwrap_or(Act::Toggle(What::Home)), at),
             Act::Playing(id) => {
                 let own: Vec<(isize, &str)> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| (w.hwnd, w.title.as_str())).collect();
                 let song = self.st.track.as_ref().map_or("", |t| &t.title);
@@ -484,9 +486,8 @@ impl App {
                 self.st.month ^= true;
                 self.dirty |= topic::VIEW;
             }
-            Act::EventOpen(i) => {
-                let app = self.st.cfg.home.calendar_app;
-                if let Some(link) = self.st.events.get(i).and_then(|e| smooth_core::ics::opens(app, e, &util::to_local)) {
+            Act::EventOpen(e) => {
+                if let Some(link) = smooth_core::ics::opens(self.st.cfg.home.calendar_app, &e, &util::to_local) {
                     self.act(Act::Url(link), at);
                 }
             }

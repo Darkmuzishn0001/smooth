@@ -253,14 +253,19 @@ pub fn player_name(st: &State, source: &str) -> String {
     }
 }
 
+/// To the program that plays, and there to the window of the song.
+pub fn player(st: &State) -> Option<Act> {
+    player_target(st, &st.track.as_ref()?.app).map(|act| match act {
+        Act::App(id) => Act::Playing(id),
+        other => other,
+    })
+}
+
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
-    let open = player_target(st, &t.app).map(|act| match act {
-        Act::App(id) => Act::Playing(id),
-        other => other,
-    });
+    let open = player(st);
     ui.wash(r, 18.0, tint, 0.07);
     let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
@@ -701,7 +706,7 @@ pub fn day(ui: &mut Ui) {
         let mut r = day_row(w, i).inset(0.0, 2.0);
         ui.plate(r, 11.0, c.card);
         if let Some(k) = from.filter(|_| st.cfg.home.calendar_app != CalendarApp::Nothing) {
-            ui.spot(r, title, 11.0, Act::EventOpen(k)).detail = [when, place].iter().filter(|s| !s.is_empty()).map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+            ui.spot(r, title, 11.0, Act::EventOpen(st.events[k].clone().into())).detail = [when, place].iter().filter(|s| !s.is_empty()).map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
         }
         let past = st.day < st.today() || !all_day && *end < st.now;
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
@@ -745,7 +750,7 @@ mod tests {
         let start = st.day.at(1020);
         st.events = vec![smooth_core::ics::Event { title: "Call".into(), start, end: start + 1800, link: Some("https://meet.google.com/a".into()), ..Default::default() }];
         let acts = |st: &State| easel.draw(st, crate::ui::tests::screen(1080.0), (400.0, 2.0 * EVENT), day).spots.iter().map(|s| (s.r.w, s.act.clone())).collect::<Vec<_>>();
-        let opens = |a: &(f32, Act)| matches!(a.1, Act::EventOpen(0));
+        let opens = |a: &(f32, Act)| matches!(&a.1, Act::EventOpen(e) if e.title == "Call");
         assert!(!acts(&st).iter().any(opens));
         st.cfg.home.calendar_app = CalendarApp::Notion;
         let all = acts(&st);

@@ -1467,9 +1467,12 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             f.gap(EDGE);
             // As round as the end of the island.
             let round = f.h - EDGE * 2.0;
-            f.add(round, |ui, r| match &st.cover {
-                Some(k) => ui.p.image(&k.1, r.center(round, round), round / 2.0, 1.0),
-                None => ui.picture(&IconRef::App(t.app.clone()), r.center(30.0, 30.0)),
+            f.add(round, |ui, r| {
+                match &st.cover {
+                    Some(k) => ui.p.image(&k.1, r.center(round, round), round / 2.0, 1.0),
+                    None => ui.picture(&IconRef::App(t.app.clone()), r.center(30.0, 30.0)),
+                }
+                ui.spot(r.center(round, round), tr("Open"), round / 2.0, Act::Player).detail = t.title.clone();
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
@@ -1631,7 +1634,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         }
         Pill::Next(start, title) => {
             f.gap(16.0);
-            f.icon(g::CALENDAR, 15.0, c.accent);
+            planned(f, st, start, &title);
             f.gap(10.0);
             let w = f.sh.measure(&title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
@@ -1653,6 +1656,17 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             }
         }
     }
+}
+
+/// The sign of an event, which opens it in the app for calendars.
+fn planned(f: &mut Flow, st: &State, start: i64, title: &str) {
+    let color = f.c.accent;
+    f.add(17.0, |ui, r| {
+        ui.p.icon(g::CALENDAR, r, 15.0, color);
+        if let Some(act) = st.event_opens(start, title) {
+            ui.spot(r.center(KEY, KEY), tr("Open"), KEY / 2.0, act).detail = title.into();
+        }
+    });
 }
 
 /// The same on an upright bar, where there is room for a sign and a number below it. What only comes for a moment is as
@@ -1705,6 +1719,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
                     Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
+                ui.spot(r, tr("Open"), 9.0, Act::Player).detail = t.title.clone();
             });
             if st.cfg.pill.progress && t.duration > 0.0 {
                 f.gap(5.0);
@@ -1741,9 +1756,9 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.sized(&time, &time.replace(|c: char| c.is_ascii_digit(), "0"), 12.5, 600, c.text);
             f.gap(9.0);
         }
-        Pill::Next(start, _) => {
+        Pill::Next(start, title) => {
             f.gap(10.0);
-            f.icon(g::CALENDAR, 15.0, c.accent);
+            planned(f, st, start, &title);
             f.gap(2.0);
             match st.counted(start) {
                 Some(left) => f.sized(&countdown(left), "00:00", 12.5, 600, c.text),
@@ -1921,6 +1936,26 @@ mod tests {
         assert!((all[0].x - at.x).abs() < 0.01 && (all[1].right() - at.right()).abs() < 0.01, "{all:?} {at:?}");
     }
     #[test]
+    fn the_sign_of_the_pill_goes_to_the_program_behind_it() {
+        use super::*;
+        let easel = crate::ui::tests::Easel::new();
+        let mut st = crate::ui::tests::state();
+        let ctx = crate::ui::tests::screen(1080.0);
+        let opens = |st: &State| {
+            let (w, h) = size(st, &smooth_compose::Gfx::fonts().unwrap(), ctx, Island::Pill);
+            let out = easel.draw(st, ctx, (w, h), |ui| draw(ui, Island::Pill, true));
+            out.spots.iter().filter(|s| matches!(s.act, Act::Player | Act::EventOpen(_))).map(|s| (s.r.w, s.r.cy() - h / 2.0)).collect::<Vec<_>>()
+        };
+        (st.timer, st.track) = (None, Some(crate::state::tests::track("a", true)));
+        assert_eq!(opens(&st), [(PILL_H - EDGE * 2.0, 0.0)]);
+        st.track = None;
+        let start = st.now + 1200;
+        st.events = vec![smooth_core::ics::Event { title: "Call".into(), start, end: start, ..Default::default() }];
+        assert!(opens(&st).is_empty());
+        st.cfg.home.calendar_app = smooth_core::config::CalendarApp::Google;
+        assert_eq!(opens(&st), [(KEY, 0.0)]);
+    }
+    #[test]
     fn show_desktop_is_a_button_without_a_panel() {
         use super::*;
         let st = State::new(Default::default(), plain());
@@ -1958,8 +1993,8 @@ mod tests {
         (st.now, st.second_hand) = (day + 9 * 3600, 0);
         st.events = vec![event(12, "A meeting with a long name"), event(17, "Call")];
         let long = wide(&st);
-        assert!(st.turn_pill(1, true) && wide(&st) < long - 50.0);
-        assert!(st.turn_pill(1, true) && wide(&st) == long);
+        assert!(st.turn_pill(1) && wide(&st) < long - 50.0);
+        assert!(st.turn_pill(1) && wide(&st) == long);
     }
     #[test]
     fn the_island_of_the_desktops_stays_as_wide_whichever_is_shown() {

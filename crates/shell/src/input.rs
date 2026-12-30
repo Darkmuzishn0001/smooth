@@ -422,7 +422,6 @@ impl App {
         }
         let was = std::mem::replace(&mut self.hover, hit);
         self.media_keys();
-        self.events_go_on();
         // Another surface than before: that one loses its highlight.
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
             if let Some(k) = self.index(w) {
@@ -1157,7 +1156,7 @@ impl App {
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now()).signum();
             // Several notches at once would only rush past, or come round to where it was.
             let early = self.flipped_pill.is_some_and(|t| t.elapsed() < Duration::from_millis(120));
-            if steps != 0 && !early && self.st.turn_pill(-steps as isize, true) {
+            if steps != 0 && !early && self.st.turn_pill(-steps as isize) {
                 self.flipped_pill = Some(Instant::now());
                 self.st.reach = Some((self.screens[n].m.id, rect(x - REACH, y - REACH, REACH * 2.0, REACH * 2.0)));
                 self.dirty |= topic::PILL;
