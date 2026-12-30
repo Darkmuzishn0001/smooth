@@ -134,6 +134,55 @@ impl Slide {
     }
 }
 
+/// A stroke with round ends. It grows out of its middle, and is a dot as long as it has no length.
+pub struct Stroke {
+    pub visual: ShapeVisual,
+    /// How much longer than a dot it is, across.
+    slide: Slide,
+    more: f32,
+}
+impl Stroke {
+    /// `thick` as a dot, and `long` at most, in physical pixels. `flat`: it lies instead of standing. The colours are those
+    /// of a dot and of a whole stroke. The middle of it is that of the visual.
+    pub fn new(gfx: &Gfx, thick: f32, long: f32, flat: bool, (dot, whole): (Color, Color)) -> Result<Stroke> {
+        let (c, more, slide) = (&gfx.compositor, long - thick, Slide::new(gfx)?);
+        // A spring may take it a little further, but it never gets thinner than a dot.
+        let room = long + more;
+        let expr = |e: String| -> Result<ExpressionAnimation> {
+            let x = c.CreateExpressionAnimationWithExpression(&HSTRING::from(e))?;
+            x.SetReferenceParameter(h!("s"), &slide.props)?;
+            Ok(x)
+        };
+        let len = format!("Clamp(s.x, 0, {})", more * 1.25);
+        let turn = |across: String, along: String| if flat { format!("Vector2({along}, {across})") } else { format!("Vector2({across}, {along})") };
+        let geo = c.CreateRoundedRectangleGeometry()?;
+        geo.SetCornerRadius(Vector2 { X: thick / 2.0, Y: thick / 2.0 })?;
+        geo.StartAnimation(h!("Size"), &expr(turn(format!("{thick}"), format!("{thick} + {len}")))?)?;
+        geo.StartAnimation(h!("Offset"), &expr(turn("0".into(), format!("({room} - {thick} - {len}) / 2")))?)?;
+        let brush = c.CreateColorBrushWithColor(ui_color(dot))?;
+        // The plain one goes round the colour wheel, so from grey to blue by way of green.
+        let col = expr(format!("ColorLerpRGB(a, b, Clamp(s.x / {more}, 0, 1))"))?;
+        col.SetColorParameter(h!("a"), ui_color(dot))?;
+        col.SetColorParameter(h!("b"), ui_color(whole))?;
+        brush.StartAnimation(h!("Color"), &col)?;
+        let shape = c.CreateSpriteShapeWithGeometry(&geo)?;
+        shape.SetFillBrush(&brush)?;
+        let visual = c.CreateShapeVisual()?;
+        visual.SetSize(if flat { Vector2 { X: room, Y: thick } } else { Vector2 { X: thick, Y: room } })?;
+        visual.Shapes()?.Append(&shape)?;
+        Ok(Stroke { visual, slide, more })
+    }
+    /// Have the middle of it there.
+    pub fn place(&self, x: f32, y: f32) -> Result<()> {
+        let s = self.visual.Size()?;
+        self.visual.SetOffset(Vector3 { X: x - s.X / 2.0, Y: y - s.Y / 2.0, Z: 0.0 })
+    }
+    /// Become a whole stroke, or a dot again.
+    pub fn grow(&mut self, on: bool, how: Path) -> Result<()> {
+        self.slide.go(Instant::now(), (if on { self.more } else { 0.0 }, 0.0), how, Duration::ZERO)
+    }
+}
+
 pub struct Glass {
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,

@@ -4,7 +4,7 @@ use crate::show::Playing;
 use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, sunk, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views::{self, topic, Still};
-use smooth_compose::glass::{dim, fade, go, scale, zoom, Slide};
+use smooth_compose::glass::{dim, fade, go, scale, zoom, Slide, Stroke};
 use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
@@ -1534,15 +1534,14 @@ impl Turn {
 
 /// So many dots at most. With more there is no telling them apart.
 const DOTS: usize = 5;
-/// How large a dot is, how long that of what is shown, and what lies between them.
-const DOT: (f32, f32, f32) = (3.5, 8.0, 3.0);
+/// How large a dot is, how long the stroke it grows into for what is shown, and how far their middles are apart.
+const DOT: (f32, f32, f32) = (3.0, 8.0, 7.5);
 
 /// Tells that there is more to scroll to, and where one is. It lies on the glass, not on a page, so it stays while
 /// those change.
 struct Dots {
     host: ContainerVisual,
-    /// The long one comes last.
-    all: Vec<(Frame, Slide)>,
+    all: Vec<Stroke>,
     /// Which one of how many, and whether they lie beside each other.
     now: (usize, usize, bool),
     seen: bool,
@@ -1551,40 +1550,31 @@ impl Dots {
     fn new(cx: &Cx, glass: &Glass, now: (usize, usize, bool)) -> Result<Dots> {
         let (k, c, m, flat) = (cx.scale, &cx.gfx.compositor, now.1.min(DOTS), now.2);
         let host = c.CreateContainerVisual()?;
-        let long = ((m - 1) as f32 * (DOT.0 + DOT.2) + DOT.1) * k;
-        let end = if cx.st.rtl { (0.0, views::bar::DOTS_AT * k) } else { (1.0, -views::bar::DOTS_AT * k) };
-        if flat {
-            glass.hold(&host, (0.5, 1.0), (-long / 2.0, -(views::bar::DOTS_AT / 1.5 + DOT.0 / 2.0) * k))?;
-        } else {
-            glass.hold(&host, (end.0, 0.5), (end.1 - DOT.0 / 2.0 * k, -long / 2.0))?;
+        let at = views::bar::DOTS_AT * k;
+        // Its origin is the middle of all of them.
+        match (flat, cx.st.rtl) {
+            (true, _) => glass.hold(&host, (0.5, 1.0), (0.0, -at / 1.5))?,
+            (false, true) => glass.hold(&host, (0.0, 0.5), (at, 0.0))?,
+            (false, false) => glass.hold(&host, (1.0, 0.5), (-at, 0.0))?,
         }
         let mut all = vec![];
         for i in 0..m {
-            let (l, col) = if i + 1 == m { (DOT.1, cx.st.pal.accent) } else { (DOT.0, cx.st.pal.faint) };
-            let (w, h) = if flat { (l * k, DOT.0 * k) } else { (DOT.0 * k, l * k) };
-            let (f, s, v) = (Frame::new(cx.gfx, (w, h), 0.0, col)?, Slide::new(cx.gfx)?, c.CreateContainerVisual()?);
-            f.go(rect(0.0, 0.0, w, h), DOT.0 * k / 2.0, None, Duration::ZERO)?;
-            v.Children()?.InsertAtTop(&f.visual)?;
-            s.carries(&v)?;
-            host.Children()?.InsertAtTop(&v)?;
-            all.push((f, s));
+            let s = Stroke::new(cx.gfx, DOT.0 * k, DOT.1 * k, flat, (cx.st.pal.faint, cx.st.pal.accent))?;
+            let by = (i as f32 - (m - 1) as f32 / 2.0) * DOT.2 * k;
+            if flat { s.place(by, 0.0) } else { s.place(0.0, by) }?;
+            host.Children()?.InsertAtTop(&s.visual)?;
+            all.push(s);
         }
         host.SetOpacity(0.0)?;
         glass.above.Children()?.InsertAtTop(&host)?;
         let mut d = Dots { host, all, now, seen: false };
-        d.go(cx, Path::Jump)?;
+        d.go(Path::Jump)?;
         Ok(d)
     }
-    /// Every one to its place. Only what the long one passes has to make room for it.
-    fn go(&mut self, cx: &Cx, how: Path) -> Result<()> {
-        let (now, at) = (Instant::now(), dot(self.now.0, self.now.1).0);
-        let last = self.all.len() - 1;
-        for (i, (_, s)) in self.all.iter_mut().enumerate() {
-            let before = if i == last { at } else { i };
-            let y = (before as f32 * (DOT.0 + DOT.2) + if i < last && i >= at { DOT.1 + DOT.2 } else { 0.0 }) * cx.scale;
-            s.go(now, if self.now.2 { (y, 0.0) } else { (0.0, y) }, how, Duration::ZERO)?;
-        }
-        Ok(())
+    /// The one of what is shown grows, while the one before becomes a dot again.
+    fn go(&mut self, how: Path) -> Result<()> {
+        let at = dot(self.now.0, self.now.1).0;
+        self.all.iter_mut().enumerate().try_for_each(|(i, s)| s.grow(i == at, how))
     }
     fn remove(&self, glass: &Glass) {
         let _ = glass.above.Children().and_then(|c| c.Remove(&self.host));
@@ -1689,7 +1679,7 @@ impl Surface {
         }
         let d = self.dots.as_mut().unwrap();
         (d.now, d.seen) = (now, true);
-        d.go(cx, if was { cx.motion.switch() } else { Path::Jump })?;
+        d.go(if was { cx.motion.switch() } else { Path::Jump })?;
         if was {
             d.host.SetOpacity(1.0)
         } else {
