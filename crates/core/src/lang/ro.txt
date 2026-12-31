@@ -957,3 +957,4 @@ From the date and time too, not only from the middle = Și de la dată și oră,
 They keep the same room on every side = Păstrează același spațiu pe fiecare parte
 Calendar app = Aplicație de calendar
 A click on an event opens it there = Un clic pe un eveniment îl deschide acolo
+Phone audio = Sunet telefon

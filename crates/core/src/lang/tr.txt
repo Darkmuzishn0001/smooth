@@ -959,3 +959,4 @@ From the date and time too, not only from the middle = Yalnızca ortadan değil,
 They keep the same room on every side = Her yanda aynı boşluk kalır
 Calendar app = Takvim uygulaması
 A click on an event opens it there = Bir etkinliğe tıklamak onu orada açar
+Phone audio = Telefon sesi

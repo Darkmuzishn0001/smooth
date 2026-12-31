@@ -958,3 +958,4 @@ From the date and time too, not only from the middle = 也可從日期和時間�
 They keep the same room on every side = 四周保持相同的間距
 Calendar app = 行事曆應用程式
 A click on an event opens it there = 點擊活動即可在其中開啟
+Phone audio = 手機音訊

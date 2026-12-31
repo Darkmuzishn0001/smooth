@@ -964,3 +964,4 @@ From the date and time too, not only from the middle = من التاريخ وا�
 They keep the same room on every side = تبقى المسافة نفسها حولها من كل جانب
 Calendar app = تطبيق التقويم
 A click on an event opens it there = النقر على موعد يفتحه هناك
+Phone audio = صوت الهاتف

@@ -960,3 +960,4 @@ From the date and time too, not only from the middle = Myös päiväyksestä ja 
 They keep the same room on every side = Niille jää yhtä paljon tilaa joka puolelle
 Calendar app = Kalenterisovellus
 A click on an event opens it there = Tapahtuman napsautus avaa sen siellä
+Phone audio = Puhelimen ääni

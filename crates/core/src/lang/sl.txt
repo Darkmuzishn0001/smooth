@@ -961,3 +961,4 @@ From the date and time too, not only from the middle = Tudi pri datumu in uri, n
 They keep the same room on every side = Na vseh straneh ohranijo enak prostor
 Calendar app = Aplikacija za koledar
 A click on an event opens it there = Klik na dogodek ga odpre tam
+Phone audio = Zvok telefona

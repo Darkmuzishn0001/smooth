@@ -958,3 +958,4 @@ From the date and time too, not only from the middle = 中央だけでなく日�
 They keep the same room on every side = どの側にも同じ余白が残ります
 Calendar app = カレンダーアプリ
 A click on an event opens it there = 予定をクリックするとそこで開きます
+Phone audio = スマホの音声

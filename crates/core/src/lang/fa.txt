@@ -964,3 +964,4 @@ From the date and time too, not only from the middle = از تاریخ و ساع
 They keep the same room on every side = از هر طرف همان فاصله را نگه می‌دارند
 Calendar app = برنامهٔ تقویم
 A click on an event opens it there = کلیک روی رویداد آن را آنجا باز می‌کند
+Phone audio = صدای تلفن

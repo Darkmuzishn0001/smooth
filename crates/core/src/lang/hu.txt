@@ -956,3 +956,4 @@ From the date and time too, not only from the middle = A dátumnál és az időn
 They keep the same room on every side = Minden oldalon ugyanannyi hely marad
 Calendar app = Naptáralkalmazás
 A click on an event opens it there = Az eseményre kattintva ott nyílik meg
+Phone audio = Telefon hangja

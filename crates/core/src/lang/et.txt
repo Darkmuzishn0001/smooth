@@ -959,3 +959,4 @@ From the date and time too, not only from the middle = Ka kuupäevast ja kellaaj
 They keep the same room on every side = Neil jääb igale poole sama palju ruumi
 Calendar app = Kalendrirakendus
 A click on an event opens it there = Sündmusel klõpsamine avab selle seal
+Phone audio = Telefoni heli

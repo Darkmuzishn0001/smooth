@@ -960,3 +960,4 @@ From the date and time too, not only from the middle = І від дати й ч�
 They keep the same room on every side = З кожного боку в них лишається однаково місця
 Calendar app = Застосунок календаря
 A click on an event opens it there = Клацання події відкриває її там
+Phone audio = Звук телефона

@@ -109,6 +109,8 @@ pub enum Msg {
     Towns(u64, Vec<Town>),
     /// Latitude and longitude of this computer, if Windows tells.
     Here(u64, Option<(f64, f64)>),
+    /// What has become of the sound of the phone.
+    Phone(smooth_platform::phone::Phone),
     Events(u64, Vec<Event>),
     Github(u64, Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),

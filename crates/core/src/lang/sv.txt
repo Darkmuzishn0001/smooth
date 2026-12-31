@@ -959,3 +959,4 @@ From the date and time too, not only from the middle = Även från datum och tid
 They keep the same room on every side = De behåller lika mycket plats på alla sidor
 Calendar app = Kalenderapp
 A click on an event opens it there = Ett klick på en händelse öppnar den där
+Phone audio = Telefonljud

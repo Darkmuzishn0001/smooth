@@ -958,3 +958,4 @@ From the date and time too, not only from the middle = শুধু মাঝখ
 They keep the same room on every side = চারপাশে সমান জায়গা থাকে
 Calendar app = ক্যালেন্ডার অ্যাপ
 A click on an event opens it there = ইভেন্টে ক্লিক করলে সেখানে খুলবে
+Phone audio = ফোনের অডিও

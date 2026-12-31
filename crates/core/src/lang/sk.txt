@@ -961,3 +961,4 @@ From the date and time too, not only from the middle = Aj od dátumu a času, ni
 They keep the same room on every side = Na všetkých stranách im ostane rovnako miesta
 Calendar app = Aplikácia kalendára
 A click on an event opens it there = Kliknutie na udalosť ju tam otvorí
+Phone audio = Zvuk telefónu

@@ -17,6 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
+use smooth_platform::phone::{self, Phone};
 use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
@@ -552,6 +553,12 @@ impl App {
             }
             Act::Vpn(name, on) => {
                 let _ = self.to.net.send(net::Cmd::Vpn(name, on));
+            }
+            Act::Phone(on) => {
+                self.st.phone = if on { Phone::Connecting } else { Phone::Off };
+                let post = self.link.post(crate::jobs::Msg::Phone);
+                util::thread("phone", move || if on { phone::play(post) } else { phone::stop() });
+                self.dirty |= topic::POWER;
             }
             Act::Night(on) => {
                 self.st.night = Some(on);

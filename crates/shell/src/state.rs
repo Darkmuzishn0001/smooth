@@ -355,6 +355,8 @@ pub enum Act {
     Bluetooth(bool),
     Airplane(bool),
     Hotspot(bool),
+    /// Play the sound of a phone here, or no longer.
+    Phone(bool),
     /// Connect a VPN, or let it go.
     Vpn(String, bool),
     Night(bool),
@@ -694,6 +696,8 @@ pub struct State {
     pub all_dark: bool,
     /// Whether night light is on, if we can tell.
     pub night: Option<bool>,
+    /// Whether the sound of a phone plays here.
+    pub phone: os::phone::Phone,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
     /// The drives that can be pulled out, and the numbers of those that somebody wants to.
@@ -927,6 +931,7 @@ impl State {
             mode: None,
             all_dark: false,
             night: None,
+            phone: Default::default(),
             plans: vec![],
             drives: vec![],
             ejecting: vec![],

@@ -7,6 +7,7 @@ use smooth_core::i18n::{pair, tr};
 use smooth_core::{rect, Rect};
 use smooth_platform::drives::Drive;
 use smooth_platform::net::{Bluetooth, Wifi};
+use smooth_platform::phone::Phone;
 use smooth_platform::power::Mode;
 use smooth_platform::vpn;
 use std::rc::Rc;
@@ -156,6 +157,7 @@ pub fn tile(t: Tile) -> (char, &'static str) {
         Tile::Hotspot => (g::HOTSPOT, tr("Hotspot")),
         Tile::BatterySaver => (g::LEAF, tr("Battery saver")),
         Tile::Microphones => (g::MIC_OFF, tr("Mute microphones")),
+        Tile::PhoneAudio => (g::PHONE, tr("Phone audio")),
         Tile::Cast => (g::CAST, tr("Cast")),
         Tile::Project => (g::SCREEN, tr("Project")),
         Tile::Accessibility => (g::ACCESS, tr("Accessibility")),
@@ -165,7 +167,7 @@ pub fn tile(t: Tile) -> (char, &'static str) {
 fn page(t: Tile) -> Act {
     let page = match t {
         Tile::Network => "ms-settings:network",
-        Tile::Bluetooth => DEVICES,
+        Tile::Bluetooth | Tile::PhoneAudio => DEVICES,
         Tile::Sound | Tile::Microphones => "ms-settings:sound",
         Tile::Power => "ms-settings:powersleep",
         Tile::Vpn => vpn::PAGE,
@@ -425,6 +427,13 @@ fn small_tile(ui: &mut Ui, r: Rect, t: Tile) {
             let quiet = st.sound.quiet == Some(true);
             (glyph, name) = if quiet { (g::MIC_OFF, tr("Muted")) } else { (g::MIC, tr("Microphone")) };
             (st.sound.quiet, st.sound.quiet.map_or(page(t), |on| Act::Quiet(!on)))
+        }
+        Tile::PhoneAudio => {
+            if st.phone == Phone::Connecting {
+                name = tr("Connecting…");
+            }
+            let on = st.phone != Phone::Off;
+            (Some(on), Act::Phone(!on))
         }
         Tile::Cast => (None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
         Tile::Project => (None, Act::Url(smooth_platform::util::system("DisplaySwitch.exe"))),

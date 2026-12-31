@@ -957,3 +957,4 @@ From the date and time too, not only from the middle = 가운데뿐 아니라 �
 They keep the same room on every side = 모든 쪽의 여백이 같게 유지됩니다
 Calendar app = 캘린더 앱
 A click on an event opens it there = 일정을 클릭하면 그 앱에서 열립니다
+Phone audio = 휴대폰 오디오

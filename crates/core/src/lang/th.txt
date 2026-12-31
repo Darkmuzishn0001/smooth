@@ -960,3 +960,4 @@ From the date and time too, not only from the middle = จากวันที�
 They keep the same room on every side = เว้นที่ว่างเท่ากันทุกด้าน
 Calendar app = แอปปฏิทิน
 A click on an event opens it there = คลิกที่นัดหมายเพื่อเปิดในแอปนั้น
+Phone audio = เสียงโทรศัพท์

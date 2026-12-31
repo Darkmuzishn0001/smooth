@@ -961,3 +961,4 @@ From the date and time too, not only from the middle = Arī no datuma un laika, 
 They keep the same room on every side = No visām pusēm tām paliek vienāda vieta
 Calendar app = Kalendāra lietotne
 A click on an event opens it there = Klikšķis uz notikuma atver to tur
+Phone audio = Tālruņa skaņa

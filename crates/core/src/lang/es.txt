@@ -962,3 +962,4 @@ From the date and time too, not only from the middle = También desde la fecha y
 They keep the same room on every side = Conservan el mismo espacio por todos lados
 Calendar app = Aplicación de calendario
 A click on an event opens it there = Un clic en un evento lo abre allí
+Phone audio = Audio del móvil

@@ -962,3 +962,4 @@ From the date and time too, not only from the middle = И от датата и �
 They keep the same room on every side = Запазват еднакво място от всички страни
 Calendar app = Приложение за календар
 A click on an event opens it there = Щракване върху събитие го отваря там
+Phone audio = Звук от телефона

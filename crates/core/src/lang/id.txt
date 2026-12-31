@@ -958,3 +958,4 @@ From the date and time too, not only from the middle = Juga dari tanggal dan wak
 They keep the same room on every side = Jaraknya tetap sama di setiap sisi
 Calendar app = Aplikasi kalender
 A click on an event opens it there = Klik pada acara membukanya di sana
+Phone audio = Audio ponsel

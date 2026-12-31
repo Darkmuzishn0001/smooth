@@ -961,3 +961,4 @@ From the date and time too, not only from the middle = Ir nuo datos bei laiko, n
 They keep the same room on every side = Iš visų pusių joms lieka tiek pat vietos
 Calendar app = Kalendoriaus programa
 A click on an event opens it there = Spustelėjus įvykį, jis atveriamas ten
+Phone audio = Telefono garsas

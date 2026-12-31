@@ -960,3 +960,4 @@ From the date and time too, not only from the middle = Тек ортадан е�
 They keep the same room on every side = Әр жағында бірдей орын қалады
 Calendar app = Күнтізбе қолданбасы
 A click on an event opens it there = Оқиғаны басқанда ол сонда ашылады
+Phone audio = Телефон дыбысы

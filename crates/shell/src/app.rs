@@ -30,6 +30,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
+use smooth_platform::phone::Phone;
 use smooth_platform::{audio, badges, keyboard, keys, media, net, notify, power, stats, taskbar, tray, util, vault, wins};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -1913,6 +1914,18 @@ impl App {
                 self.set(|c| c.weather.town = Some(town));
             }
             Msg::Here(..) => self.say(tr("Windows does not tell where you are"), tr("Allow location access for desktop apps")),
+            Msg::Phone(p) => {
+                st.phone = if p == Phone::On { p } else { Phone::Off };
+                self.dirty |= topic::POWER;
+                match p {
+                    Phone::Failed => self.say(tr("Phone audio"), tr("Could not connect")),
+                    // There Windows pairs one.
+                    Phone::Missing => {
+                        util::open("ms-settings:bluetooth");
+                    }
+                    _ => {}
+                }
+            }
             Msg::Towns(_, v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;

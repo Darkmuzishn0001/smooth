@@ -959,3 +959,4 @@ From the date and time too, not only from the middle = Και από την ημ
 They keep the same room on every side = Κρατούν τον ίδιο χώρο σε κάθε πλευρά
 Calendar app = Εφαρμογή ημερολογίου
 A click on an event opens it there = Ένα κλικ σε συμβάν το ανοίγει εκεί
+Phone audio = Ήχος τηλεφώνου

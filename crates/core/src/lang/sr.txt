@@ -962,3 +962,4 @@ From the date and time too, not only from the middle = I od datuma i vremena, ne
 They keep the same room on every side = Sa svake strane zadržavaju isti razmak
 Calendar app = Aplikacija za kalendar
 A click on an event opens it there = Klik na događaj otvara ga tamo
+Phone audio = Zvuk telefona

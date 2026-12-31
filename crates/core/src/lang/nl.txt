@@ -960,3 +960,4 @@ From the date and time too, not only from the middle = Ook vanuit de datum en ti
 They keep the same room on every side = Ze houden aan elke kant evenveel ruimte
 Calendar app = Agenda-app
 A click on an event opens it there = Een klik op een afspraak opent die daar
+Phone audio = Telefoongeluid

@@ -956,3 +956,4 @@ From the date and time too, not only from the middle = Также от даты 
 They keep the same room on every side = Со всех сторон остаётся одинаковое место
 Calendar app = Приложение календаря
 A click on an event opens it there = Щелчок по событию открывает его там
+Phone audio = Звук телефона

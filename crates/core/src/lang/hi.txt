@@ -955,3 +955,4 @@ From the date and time too, not only from the middle = तारीख और �
 They keep the same room on every side = हर तरफ़ उतनी ही जगह रहती है
 Calendar app = कैलेंडर ऐप
 A click on an event opens it there = इवेंट पर क्लिक करने से वह वहाँ खुलता है
+Phone audio = फ़ोन का ऑडियो
