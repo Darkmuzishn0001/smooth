@@ -981,3 +981,5 @@ A program wants a picture = Programma vēlas attēlu
 Use the camera of your phone? = Vai izmantot tālruņa kameru?
 Use your phone as a webcam = Tālrunis kā tīmekļa kamera
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth jautā pirms kameras ieslēgšanas. Windows jautā vienreiz
+Landscape = Ainava
+Portrait = Portrets

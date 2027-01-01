@@ -975,3 +975,5 @@ A program wants a picture = एक प्रोग्राम तस्वी�
 Use the camera of your phone? = अपने फ़ोन का कैमरा इस्तेमाल करें?
 Use your phone as a webcam = फ़ोन को वेबकैम बनाएँ
 Smooth asks before the camera turns on. Windows asks once to let it in = कैमरा चालू करने से पहले Smooth पूछता है। Windows एक बार पूछता है
+Landscape = आड़ा
+Portrait = खड़ा

@@ -51,6 +51,8 @@ pub mod g {
     pub const COPY: char = '\u{E8C8}';
     pub const PASTE: char = '\u{E77F}';
     pub const CAMERA: char = '\u{E722}';
+    /// To the other camera.
+    pub const FLIP: char = '\u{E89E}';
     pub const MIC: char = '\u{E720}';
     pub const MIC_OFF: char = '\u{EC54}';
     pub const SUN: char = '\u{E706}';

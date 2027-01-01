@@ -982,3 +982,5 @@ A program wants a picture = Program želi sliku
 Use the camera of your phone? = Koristiti kameru telefona?
 Use your phone as a webcam = Telefon kao web-kamera
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth pita prije uključivanja kamere. Windows pita jednom
+Landscape = Vodoravno
+Portrait = Okomito

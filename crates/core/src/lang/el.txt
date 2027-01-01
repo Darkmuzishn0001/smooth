@@ -979,3 +979,5 @@ A program wants a picture = Ένα πρόγραμμα θέλει εικόνα
 Use the camera of your phone? = Χρήση της κάμερας του τηλεφώνου;
 Use your phone as a webcam = Το τηλέφωνο ως κάμερα web
 Smooth asks before the camera turns on. Windows asks once to let it in = Το Smooth ρωτά πριν ανοίξει η κάμερα. Τα Windows ρωτούν μία φορά
+Landscape = Οριζόντια
+Portrait = Κατακόρυφα

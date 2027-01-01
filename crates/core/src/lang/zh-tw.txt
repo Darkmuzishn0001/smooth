@@ -978,3 +978,5 @@ A program wants a picture = 有程式需要畫面
 Use the camera of your phone? = 要使用手機的相機嗎?
 Use your phone as a webcam = 將手機當作網路攝影機
 Smooth asks before the camera turns on. Windows asks once to let it in = 開啟相機前 Smooth 會詢問。Windows 只詢問一次
+Landscape = 橫向
+Portrait = 直向

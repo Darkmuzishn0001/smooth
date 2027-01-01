@@ -975,3 +975,5 @@ A program wants a picture = Ein Programm möchte ein Bild
 Use the camera of your phone? = Kamera deines Handys benutzen?
 Use your phone as a webcam = Handy als Webcam benutzen
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth fragt, bevor die Kamera angeht. Windows fragt einmal
+Landscape = Querformat
+Portrait = Hochformat

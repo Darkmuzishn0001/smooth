@@ -148,6 +148,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.bar.start_button = StartButton::Squares;
             return Some(vec![]);
         }
+        "bar-camera" | "bar-camera-paused" => {
+            use os::phone::camera::{Live, Side};
+            let paused = name != "bar-camera";
+            st.camera = Some(Live { side: Side::Front, tall: paused, paused });
+            return Some(vec![]);
+        }
         "bar-no-start" => {
             st.cfg.bar.start_button = StartButton::Hidden;
             return Some(vec![]);

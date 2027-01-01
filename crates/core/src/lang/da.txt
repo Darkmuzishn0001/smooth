@@ -979,3 +979,5 @@ A program wants a picture = Et program vil have et billede
 Use the camera of your phone? = Brug telefonens kamera?
 Use your phone as a webcam = Brug telefonen som webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth spørger, før kameraet tændes. Windows spørger én gang
+Landscape = Liggende
+Portrait = Stående

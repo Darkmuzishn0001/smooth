@@ -232,6 +232,7 @@ pub enum Island {
     Tray,
     Desktops,
     ShowDesktop,
+    Camera,
 }
 
 impl Island {
@@ -251,6 +252,7 @@ impl Island {
         Island::Tray,
         Island::Desktops,
         Island::ShowDesktop,
+        Island::Camera,
     ];
     /// Those that measure the computer.
     pub fn meter(self) -> bool {
@@ -259,6 +261,10 @@ impl Island {
     /// The pill, the apps and the clock are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
+    }
+    /// Only there while there is something in it, so it has a place but nothing to switch off.
+    pub fn passing(self) -> bool {
+        matches!(self, Island::Tray | Island::Camera)
     }
 }
 
@@ -729,6 +735,12 @@ impl Bar {
             let row = self.row_mut(self.zone(Island::Status).unwrap_or_default());
             let at = row.iter().position(|i| *i == Island::Status).unwrap_or(0);
             row.insert(at, Island::Tray);
+        }
+    }
+    /// Where the camera of the phone shows up: next to the pill, until somebody moves it.
+    fn place_camera(&mut self) {
+        if let (None, Some(z)) = (self.zone(Island::Camera), self.zone(Island::Pill)) {
+            self.move_to(Island::Camera, z, Some(Island::Pill));
         }
     }
     pub fn toggle_tray_pin(&mut self, key: &str) {
@@ -1446,6 +1458,9 @@ impl Config {
         let size = &mut self.general.size;
         *size = if size.is_finite() { size.clamp(General::SIZE_MIN, General::SIZE_MAX).round() } else { 100.0 };
         self.bar.repair();
+        if self.feeds.phone_camera {
+            self.bar.place_camera();
+        }
         let mut seen = std::collections::HashSet::new();
         self.quick.tiles.retain(|t| seen.insert(*t));
         if let Some(pins) = &mut self.bar.start_pins {
@@ -1894,6 +1909,15 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn the_camera_of_the_phone_has_a_place_when_it_is_wanted() {
+        let mut c = Config::parse("[feeds]\nphone_camera = true\n");
+        assert!(c.bar.order.windows(2).any(|p| p == [Island::Pill, Island::Camera]));
+        c.bar.put(Island::Camera, Some(Zone::Right));
+        c.repair();
+        assert_eq!(c.bar.zone(Island::Camera), Some(Zone::Right));
+        assert_eq!(Config::default().bar.zone(Island::Camera), None);
     }
     #[test]
     fn one_unknown_entry_does_not_cost_the_list() {

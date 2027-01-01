@@ -981,3 +981,5 @@ A program wants a picture = Programa nori vaizdo
 Use the camera of your phone? = Naudoti telefono kamerą?
 Use your phone as a webcam = Telefonas kaip žiniatinklio kamera
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth klausia prieš įjungdama kamerą. Windows klausia vieną kartą
+Landscape = Gulsčias
+Portrait = Stačias

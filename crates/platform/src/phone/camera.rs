@@ -32,16 +32,31 @@ pub enum Camera {
     Wanted,
     /// It wants it no longer, or has got its answer.
     Settled,
+    /// The webcam shows the phone now, or no longer.
+    On(Live),
+    Over,
     /// Yes, but there is no phone.
     Missing,
     /// Windows did not take the webcam.
     Failed,
 }
 
+/// How the webcam shows the phone. It can change at any time, see `steer`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Live {
+    pub side: Side,
+    /// The phone is held upright.
+    pub tall: bool,
+    /// The last picture stays, and the camera of the phone is off.
+    pub paused: bool,
+}
+
 /// Nobody has to hurry, but a program does not wait forever either.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 /// Programs often stop a camera and start it again at once, for another size. That needs no second yes.
 const AGAIN: Duration = Duration::from_secs(8);
+/// For as long it still counts as on after that.
+const LINGER: Duration = Duration::from_millis(1500);
 /// How long a phone may be gone while its camera is in use.
 const GONE: Duration = Duration::from_secs(20);
 
@@ -51,8 +66,19 @@ struct Now {
     turn: u32,
     /// What was said: a side, or no.
     said: Option<Option<Side>>,
+    live: Live,
+    /// How many programs have had it.
+    times: u32,
 }
-static NOW: Mutex<Now> = Mutex::new(Now { turn: 0, said: None });
+impl Default for Live {
+    fn default() -> Self {
+        Live::START
+    }
+}
+impl Live {
+    const START: Live = Live { side: Side::Front, tall: false, paused: false };
+}
+static NOW: Mutex<Now> = Mutex::new(Now { turn: 0, said: None, live: Live::START, times: 0 });
 static SAID: Condvar = Condvar::new();
 fn now() -> MutexGuard<'static, Now> {
     NOW.lock().unwrap_or_else(PoisonError::into_inner)
@@ -72,9 +98,22 @@ pub fn serve(post: Post<Camera>) {
                 return post(Camera::Failed);
             }
         };
+        let tell = |c| {
+            if c != Camera::Over {
+                return post(c);
+            }
+            // Mostly the same program takes it again at once, and then nothing was over.
+            let (post, times) = (post.clone(), now().times);
+            thread("camera over", move || {
+                std::thread::sleep(LINGER);
+                if now().times == times {
+                    post(Camera::Over);
+                }
+            });
+        };
         let mut last = None;
         while wanted(turn) {
-            if let Err(e) = wait(PIPE).and_then(|p| talk(p, turn, &mut last, &|c| post(c), &film)) {
+            if let Err(e) = wait(PIPE).and_then(|p| talk(p, turn, &mut last, &tell, &film)) {
                 // Whoever wanted it has left, mostly.
                 if e.kind() != ErrorKind::BrokenPipe {
                     std::thread::sleep(Duration::from_millis(500));
@@ -103,6 +142,12 @@ pub fn stop() -> u32 {
 /// What somebody said when a program wanted the camera.
 pub fn answer(side: Option<Side>) {
     now().said = Some(side);
+    SAID.notify_all();
+}
+
+/// Show the phone in another way from now on.
+pub fn steer(to: Live) {
+    now().live = to;
     SAID.notify_all();
 }
 
@@ -171,7 +216,8 @@ fn talk(mut pipe: File, turn: u32, last: &mut Option<(Side, Instant)>, tell: &dy
     if !SIZES.contains(&size) {
         return Err(ErrorKind::InvalidData.into());
     }
-    let side = match last.filter(|(_, t)| t.elapsed() < AGAIN) {
+    let again = last.filter(|(_, t)| t.elapsed() < AGAIN);
+    let side = match again {
         Some((side, _)) => Some(side),
         None => {
             now().said = None;
@@ -182,32 +228,114 @@ fn talk(mut pipe: File, turn: u32, last: &mut Option<(Side, Instant)>, tell: &dy
         }
     };
     let Some(side) = side.filter(|_| wanted(turn)) else { return no(pipe) };
+    let live = {
+        let mut n = now();
+        n.times += 1;
+        // Somebody who has paused it must not be seen because a program starts over.
+        n.live = Live { side, paused: n.live.paused && again.is_some(), ..n.live };
+        n.live
+    };
+    tell(Camera::On(live));
+    let r = show_phone(pipe, turn, size, tell, film);
+    *last = Some((now().live.side, Instant::now()));
+    tell(Camera::Over);
+    r
+}
+/// The pictures, as `steer` wants them, until the program has enough.
+fn show_phone(mut pipe: File, turn: u32, size: (u32, u32), tell: &dyn Fn(Camera), film: Film) -> Result<()> {
     let mut seen = Instant::now();
-    let over = loop {
-        let mut given = false;
-        let r = film(side, size, &mut |p| {
+    let mut room = vec![];
+    // What stays while it is paused, and how it was sent.
+    let mut still: Option<(Vec<u8>, Live)> = None;
+    loop {
+        let live = now().live;
+        if live.paused {
+            if let Some((p, was)) = still.as_mut().filter(|(_, was)| was.tall != live.tall) {
+                was.tall = live.tall;
+                give(&mut pipe, p, size, *was, &mut room)?;
+            }
+            {
+                let n = now();
+                if n.turn == turn && n.live == live {
+                    drop(SAID.wait_timeout(n, Duration::from_millis(250)));
+                }
+            }
             if !wanted(turn) {
+                return Ok(());
+            }
+            waiting(&pipe)?;
+            seen = Instant::now();
+            continue;
+        }
+        let mut given = false;
+        let r = film(live.side, size, &mut |p| {
+            let (on, to) = (wanted(turn), now().live);
+            if !on {
                 return Err(ErrorKind::BrokenPipe.into());
             }
+            if to.paused {
+                still = Some((p.to_vec(), Live { side: live.side, ..to }));
+            }
             given = true;
-            pipe.write_all(&[1])?;
-            pipe.write_all(p)
+            give(&mut pipe, p, size, Live { side: live.side, ..to }, &mut room)?;
+            if to.paused || to.side != live.side {
+                return Err(ErrorKind::Interrupted.into());
+            }
+            Ok(())
         });
         if given {
             seen = Instant::now();
         }
         // The program has left, or it was the phone.
         if !wanted(turn) || waiting(&pipe).is_err() {
-            break r;
+            return r;
+        }
+        if r.as_ref().is_err_and(|e| e.kind() == ErrorKind::Interrupted) {
+            continue;
         }
         if seen.elapsed() > GONE || r.as_ref().is_err_and(|e| e.kind() == ErrorKind::NotFound) {
             tell(Camera::Missing);
             return no(pipe);
         }
         std::thread::sleep(Duration::from_millis(300));
-    };
-    *last = Some((side, Instant::now()));
-    over
+    }
+}
+/// One picture into the pipe. `room` is for the one that has to be turned.
+fn give(pipe: &mut File, p: &[u8], size: (u32, u32), live: Live, room: &mut Vec<u8>) -> Result<()> {
+    pipe.write_all(&[1])?;
+    if !live.tall {
+        return pipe.write_all(p);
+    }
+    stand(p, (size.0 as usize, size.1 as usize), live.side, room);
+    pipe.write_all(room)
+}
+/// The picture of a phone that is held upright, in the middle of one that lies, as programs want it. A camera lies in its phone: the
+/// one at the back is turned to the left, the one at the front to the right.
+fn stand(p: &[u8], (w, h): (usize, usize), side: Side, to: &mut Vec<u8>) {
+    to.clear();
+    to.resize(w * h, 16);
+    to.resize(w * h * 3 / 2, 128);
+    let (light, color) = p.split_at(w * h);
+    let (light_to, color_to) = to.split_at_mut(w * h);
+    let wide = h * h / w / 4 * 4;
+    turn(light, light_to, 1, (w, h), wide, side);
+    turn(color, color_to, 2, (w / 2, h / 2), wide / 2, side);
+}
+/// One plane, with so many bytes for each point.
+fn turn(from: &[u8], to: &mut [u8], bytes: usize, (w, h): (usize, usize), wide: usize, side: Side) {
+    // Two places for each point, or thin lines would flicker.
+    let two = |i: usize, n: usize, of: usize| [1, 3].map(|k| (i * 4 + k) * of / (n * 4));
+    let rows: Vec<_> = (0..wide).map(|x| two(x, wide, h).map(|y| if side == Side::Back { h - 1 - y } else { y } * w * bytes)).collect();
+    for (y, row) in to.chunks_exact_mut(w * bytes).take(h).enumerate() {
+        let [a, b] = two(y, h, w).map(|x| if side == Side::Back { x } else { w - 1 - x } * bytes);
+        let out = &mut row[(w - wide) / 2 * bytes..][..wide * bytes];
+        for (o, [c, d]) in out.chunks_exact_mut(bytes).zip(&rows) {
+            for (i, v) in o.iter_mut().enumerate() {
+                let sum = [c + a, c + b, d + a, d + b].iter().map(|at| from[at + i] as u32).sum::<u32>();
+                *v = (sum / 4) as u8;
+            }
+        }
+    }
 }
 /// What somebody says, or nothing for too long. An error if the program does not wait for it.
 fn ask(pipe: &File, turn: u32) -> Result<Option<Side>> {
@@ -456,13 +584,29 @@ mod tests {
         assert_eq!(end.unwrap_err().kind(), ErrorKind::UnexpectedEof);
         assert!(n >= 1, "{n}");
     }
+    #[test]
+    fn a_phone_that_stands_is_seen_standing() {
+        let (w, h) = (1280, 720);
+        // Light where the left of the camera is.
+        let mut p: Vec<u8> = (0..w * h).map(|i| if i % w < w / 2 { 200 } else { 50 }).collect();
+        p.extend((0..w * h / 4).flat_map(|i| if i % (w / 2) < w / 4 { [90, 160] } else { [140, 110] }));
+        let mut to = vec![];
+        for (side, top, bottom) in [(Side::Back, (200, [90, 160]), (50, [140, 110])), (Side::Front, (50, [140, 110]), (200, [90, 160]))] {
+            stand(&p, (w, h), side, &mut to);
+            assert_eq!(to.len(), p.len());
+            let at = |x: usize, y: usize| (to[y * w + x], [0, 1].map(|i| to[w * h + y / 2 * w + x / 2 * 2 + i]));
+            assert_eq!((at(w / 2, 10), at(w / 2, h - 10)), (top, bottom), "{side:?}");
+            assert_eq!((at(442, 10), at(837, h - 10)), (top, bottom), "{side:?} to its edges");
+            assert_eq!((at(434, 300), at(846, 300)), ((16, [128; 2]), (16, [128; 2])));
+        }
+    }
     /// All in one, as they share what was said.
     #[test]
     fn nobody_sees_anything_without_a_yes() {
         let name = format!(r"\\.\pipe\smooth-camera-test-{}", std::process::id());
         let filmed = AtomicU32::new(0);
         let film = |side, size: (u32, u32), give: &mut dyn FnMut(&[u8]) -> Result<()>| {
-            assert_eq!(side, Side::Back);
+            assert_eq!(side, now().live.side);
             filmed.fetch_add(1, Relaxed);
             loop {
                 give(&vec![9; (size.0 * size.1 * 3 / 2) as usize])?;
@@ -511,7 +655,29 @@ mod tests {
         assert!(talk(wait(&name).unwrap(), turn, &mut last, &say(Some(Side::Back)), &film).is_err());
         assert_eq!((c.join().unwrap(), filmed.load(Relaxed)), (1, 1));
         let c = client(true);
-        assert!(talk(wait(&name).unwrap(), turn, &mut last, &|_| panic!("asked again"), &film).is_err());
+        assert!(talk(wait(&name).unwrap(), turn, &mut last, &|c| assert_ne!(c, Camera::Wanted, "asked again"), &film).is_err());
         assert_eq!((c.join().unwrap(), filmed.load(Relaxed)), (1, 2));
+        // Paused, the last picture stays. The other side needs the camera again, and paused nobody is seen by starting over.
+        let c = client(true);
+        let steered = |c| {
+            if let Camera::On(l) = c {
+                steer(Live { paused: true, ..l });
+                thread("test", move || {
+                    std::thread::sleep(Duration::from_millis(400));
+                    steer(Live { side: Side::Front, ..l })
+                });
+            }
+        };
+        let since = Instant::now();
+        assert!(talk(wait(&name).unwrap(), turn, &mut last, &steered, &film).is_err());
+        assert_eq!((c.join().unwrap(), filmed.load(Relaxed)), (1, 3));
+        assert!(since.elapsed() > Duration::from_millis(390) && last.unwrap().0 == Side::Front);
+        let live = now().live;
+        steer(Live { paused: true, ..live });
+        let c = client(false);
+        assert!(talk(wait(&name).unwrap(), turn, &mut last, &|_| {}, &film).is_err());
+        c.join().unwrap();
+        assert_eq!(filmed.load(Relaxed), 3);
+        steer(Live::START);
     }
 }

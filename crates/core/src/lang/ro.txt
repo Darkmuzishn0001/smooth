@@ -977,3 +977,5 @@ A program wants a picture = Un program vrea imagine
 Use the camera of your phone? = Folosești camera telefonului?
 Use your phone as a webcam = Telefonul drept cameră web
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth întreabă înainte să pornească camera. Windows întreabă o dată
+Landscape = Peisaj
+Portrait = Portret

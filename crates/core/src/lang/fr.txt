@@ -981,3 +981,5 @@ A program wants a picture = Un programme veut une image
 Use the camera of your phone? = Utiliser la caméra du téléphone ?
 Use your phone as a webcam = Utiliser le téléphone comme webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth demande avant d’allumer la caméra. Windows demande une fois
+Landscape = Paysage
+Portrait = Portrait

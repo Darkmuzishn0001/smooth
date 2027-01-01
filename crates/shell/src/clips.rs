@@ -121,6 +121,11 @@ impl App {
             camera::stop();
         }
     }
+    /// What the island for the camera of the phone is about, or that it goes.
+    pub fn film(&mut self, now: Option<camera::Live>) {
+        self.st.camera = now;
+        self.dirty |= topic::PRIVACY;
+    }
     pub fn phone_camera(&mut self, c: Camera) {
         match c {
             Camera::Wanted => {
@@ -132,6 +137,8 @@ impl App {
                 }
             }
             Camera::Settled => self.camera_settled(),
+            Camera::On(l) => self.film(Some(l)),
+            Camera::Over => self.film(None),
             Camera::Missing => self.say(tr("Phone camera"), tr("Could not connect")),
             Camera::Failed => self.say(tr("Phone camera"), tr("That did not work")),
         }

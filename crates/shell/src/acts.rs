@@ -459,6 +459,13 @@ impl App {
                 phone::camera::answer(side);
                 self.camera_settled();
             }
+            Act::Steer(to) => {
+                // It may have just ended.
+                if self.st.camera.is_some() {
+                    phone::camera::steer(to);
+                    self.film(Some(to));
+                }
+            }
             Act::NotesDismiss(ids) => ids.into_iter().for_each(|id| self.dismiss(id)),
             Act::Unfold(from) => {
                 self.st.unfolded = Some(from).filter(|f| self.st.unfolded.as_ref() != Some(f));

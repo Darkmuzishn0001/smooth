@@ -979,3 +979,5 @@ A program wants a picture = Programm soovib pilti
 Use the camera of your phone? = Kas kasutada telefoni kaamerat?
 Use your phone as a webcam = Telefon veebikaamerana
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth küsib enne kaamera sisselülitamist. Windows küsib ühe korra
+Landscape = Rõhtpaigutus
+Portrait = Püstpaigutus

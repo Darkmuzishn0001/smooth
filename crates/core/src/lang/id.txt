@@ -978,3 +978,5 @@ A program wants a picture = Sebuah program meminta gambar
 Use the camera of your phone? = Gunakan kamera ponsel Anda?
 Use your phone as a webcam = Gunakan ponsel sebagai webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth bertanya sebelum kamera menyala. Windows bertanya sekali
+Landscape = Lanskap
+Portrait = Potret

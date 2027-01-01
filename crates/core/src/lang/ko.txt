@@ -977,3 +977,5 @@ A program wants a picture = 프로그램이 영상을 요청합니다
 Use the camera of your phone? = 휴대폰 카메라를 사용할까요?
 Use your phone as a webcam = 휴대폰을 웹캠으로 사용
 Smooth asks before the camera turns on. Windows asks once to let it in = 카메라를 켜기 전에 Smooth가 묻습니다. Windows는 한 번만 묻습니다
+Landscape = 가로
+Portrait = 세로

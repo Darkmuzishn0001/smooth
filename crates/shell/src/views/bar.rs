@@ -17,6 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
 use smooth_platform::media::Cmd;
+use smooth_platform::phone::camera::{Live, Side};
 use smooth_platform::stats::{Disk, Gpu};
 use smooth_platform::tray::Pace;
 
@@ -384,7 +385,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Desktops | Island::Camera => None,
     }
 }
 
@@ -685,6 +686,36 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
+/// The camera of the phone, while a program shows it: whether it is on, how the phone is held, and which side.
+fn camera(f: &mut Flow, st: &State) {
+    let Some(now) = st.camera else { return };
+    let c = f.c;
+    f.gap(EDGE + 9.0);
+    f.icon(g::CAMERA, 15.0, if now.paused { c.dim } else { c.good });
+    f.gap(5.0);
+    let play = if now.paused { (g::PLAY, tr("Play")) } else { (g::PAUSE, tr("Pause")) };
+    let side = match now.side {
+        Side::Front => (tr("Back camera"), Side::Back),
+        Side::Back => (tr("Front camera"), Side::Front),
+    };
+    let held = if now.tall { tr("Landscape") } else { tr("Portrait") };
+    let mut key = |glyph: Option<char>, label: &str, to: Live| {
+        f.add(KEY, |ui, r| {
+            let r = r.center(KEY, KEY);
+            // The font has no phone that lies.
+            ui.icon_button(r, glyph.unwrap_or(' '), label, Act::Steer(to)).alt = Act::Open(What::Menu(Menu::Bar));
+            if glyph.is_none() {
+                let (w, h) = if to.tall { (9.5, 15.0) } else { (15.0, 9.5) };
+                ui.p.stroke(r.center(w, h), 2.5, 1.3, c.dim);
+            }
+        });
+    };
+    key(Some(play.0), play.1, Live { paused: !now.paused, ..now });
+    key(None, held, Live { tall: !now.tall, ..now });
+    key(Some(g::FLIP), side.0, Live { side: side.1, ..now });
+    f.gap(AFTER_KEYS);
+}
+
 /// What a virtual desktop is called.
 pub fn desk_name(st: &State, n: usize) -> String {
     match st.desks.all.get(n).map_or("", |d| &d.name) {
@@ -771,6 +802,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
+        Island::Camera => return camera(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(EDGE);
@@ -2123,7 +2155,7 @@ mod tests {
             for i in Island::ALL.iter().copied() {
                 let (w, h) = size(&st, &sh, ctx, i);
                 assert_eq!(w, if i == Island::Pill { PILL_H } else { H }, "{i:?}");
-                assert!(h > 0.0 || i == Island::Tray, "{i:?}");
+                assert!(h > 0.0 || i.passing(), "{i:?}");
             }
             assert_eq!(size(&st, &sh, ctx, Island::Pill).1, pill_slot(&st, &sh));
             // Pointed at it says all, and is as wide as on a bar that lies.

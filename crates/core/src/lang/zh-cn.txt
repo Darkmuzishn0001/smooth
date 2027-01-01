@@ -978,3 +978,5 @@ A program wants a picture = 有程序需要画面
 Use the camera of your phone? = 要使用手机的摄像头吗?
 Use your phone as a webcam = 将手机用作摄像头
 Smooth asks before the camera turns on. Windows asks once to let it in = 打开摄像头前 Smooth 会询问。Windows 只询问一次
+Landscape = 横向
+Portrait = 纵向

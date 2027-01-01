@@ -976,3 +976,5 @@ A program wants a picture = Программе нужно изображение
 Use the camera of your phone? = Использовать камеру телефона?
 Use your phone as a webcam = Телефон как веб-камера
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth спросит, прежде чем включить камеру. Windows спросит один раз
+Landscape = Горизонтально
+Portrait = Вертикально

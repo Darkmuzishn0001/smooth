@@ -984,3 +984,5 @@ A program wants a picture = برنامه‌ای تصویر می‌خواهد
 Use the camera of your phone? = از دوربین تلفن استفاده شود؟
 Use your phone as a webcam = استفاده از تلفن به‌عنوان وب‌کم
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth پیش از روشن شدن دوربین می‌پرسد. Windows یک بار می‌پرسد
+Landscape = افقی
+Portrait = عمودی

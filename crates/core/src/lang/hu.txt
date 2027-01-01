@@ -976,3 +976,5 @@ A program wants a picture = Egy program képet kér
 Use the camera of your phone? = Használja a telefon kameráját?
 Use your phone as a webcam = A telefon webkameraként
 Smooth asks before the camera turns on. Windows asks once to let it in = A Smooth kérdez, mielőtt a kamera bekapcsol. A Windows egyszer kérdez
+Landscape = Fekvő
+Portrait = Álló

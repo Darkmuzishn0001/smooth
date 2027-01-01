@@ -979,3 +979,5 @@ A program wants a picture = Bir program görüntü istiyor
 Use the camera of your phone? = Telefonunuzun kamerası kullanılsın mı?
 Use your phone as a webcam = Telefonu web kamerası olarak kullan
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth kamerayı açmadan önce sorar. Windows bir kez sorar
+Landscape = Yatay
+Portrait = Dikey

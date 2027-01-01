@@ -980,3 +980,5 @@ A program wants a picture = โปรแกรมต้องการภาพ
 Use the camera of your phone? = ใช้กล้องของโทรศัพท์หรือไม่
 Use your phone as a webcam = ใช้โทรศัพท์เป็นเว็บแคม
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth จะถามก่อนเปิดกล้อง และ Windows จะถามครั้งเดียว
+Landscape = แนวนอน
+Portrait = แนวตั้ง

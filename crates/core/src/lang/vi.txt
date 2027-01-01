@@ -980,3 +980,5 @@ A program wants a picture = Một chương trình cần hình ảnh
 Use the camera of your phone? = Dùng camera điện thoại của bạn?
 Use your phone as a webcam = Dùng điện thoại làm webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth hỏi trước khi bật camera. Windows hỏi một lần
+Landscape = Ngang
+Portrait = Dọc

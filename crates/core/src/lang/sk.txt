@@ -981,3 +981,5 @@ A program wants a picture = Program chce obraz
 Use the camera of your phone? = Použiť fotoaparát telefónu?
 Use your phone as a webcam = Telefón ako webkamera
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth sa opýta, než kameru zapne. Windows sa opýta raz
+Landscape = Na šírku
+Portrait = Na výšku

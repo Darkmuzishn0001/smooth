@@ -361,6 +361,8 @@ pub enum Act {
     Phone(bool),
     /// Whether a program may use its camera, and which one.
     PhoneCamera(Option<smooth_platform::phone::camera::Side>),
+    /// Show the phone in another way.
+    Steer(smooth_platform::phone::camera::Live),
     /// Connect a VPN, or let it go.
     Vpn(String, bool),
     Night(bool),
@@ -706,6 +708,8 @@ pub struct State {
     pub phone: os::phone::Phone,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    /// While a program shows the camera of the phone.
+    pub camera: Option<os::phone::camera::Live>,
     /// The drives that can be pulled out, and the numbers of those that somebody wants to.
     pub drives: Vec<os::drives::Drive>,
     pub ejecting: Vec<u32>,
@@ -942,6 +946,7 @@ impl State {
             drives: vec![],
             ejecting: vec![],
             in_use: Default::default(),
+            camera: None,
             keyboard: Default::default(),
             keyboard_until: None,
             stats: Default::default(),

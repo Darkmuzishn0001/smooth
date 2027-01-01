@@ -328,6 +328,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::Camera => tr("Phone camera"),
     }
 }
 
@@ -713,6 +714,14 @@ fn bar(l: &mut List) {
     l.pick(tr("Mouse wheel over the bar"), "", picks!(cfg.bar.scrolling, bar.scrolling; tr("Off") => Scrolling::Off, tr("Volume") => Scrolling::Volume, tr("Switch desktops") => Scrolling::Desktops));
 }
 
+/// Whether an island that comes and goes ever comes.
+fn shows_up(cfg: &Config, i: Island) -> bool {
+    match i {
+        Island::Tray => cfg.bar.has_tray(),
+        Island::Camera => cfg.feeds.phone_camera,
+        _ => true,
+    }
+}
 fn islands(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -721,7 +730,7 @@ fn islands(l: &mut List) {
             return;
         }
         l.section(tr("On the bar of this screen"));
-        for i in cfg.bar.islands().filter(|i| *i != Island::Pill && (*i != Island::Tray || cfg.bar.has_tray())) {
+        for i in cfg.bar.islands().filter(|i| *i != Island::Pill && shows_up(cfg, *i)) {
             let (on, key) = (cfg.bar.is_on(i, &key), key.clone());
             let act = Act::Set(Rc::new(move |c: &mut Config| {
                 c.bar.on_screen(&key, |s| {
@@ -749,7 +758,7 @@ fn islands(l: &mut List) {
         let now = cfg.bar.zone(i);
         let places = [(tr("Off"), None), (ends[0], Some(Zone::Left)), (tr("Middle"), Some(Zone::Middle)), (ends[1], Some(Zone::Right))];
         // The tray is there as soon as something is pinned to it.
-        let places = places.iter().filter(|p| p.1.is_some() || !i.fixed() && i != Island::Tray);
+        let places = places.iter().filter(|p| p.1.is_some() || !i.fixed() && !i.passing());
         let places: Vec<_> = places
             .map(|(name, z)| {
                 (*name, now == *z, {
@@ -759,7 +768,7 @@ fn islands(l: &mut List) {
             })
             .collect();
         match i {
-            Island::Tray if !cfg.bar.has_tray() => {}
+            _ if !shows_up(cfg, i) => {}
             _ => {
                 let sub = l.room(i);
                 l.pick(island_name(i), sub, &places)

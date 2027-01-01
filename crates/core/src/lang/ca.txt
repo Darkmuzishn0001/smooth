@@ -983,3 +983,5 @@ A program wants a picture = Un programa vol imatge
 Use the camera of your phone? = Vols fer servir la càmera del mòbil?
 Use your phone as a webcam = Fes servir el mòbil com a càmera web
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth pregunta abans d'encendre la càmera. Windows pregunta un cop
+Landscape = Horitzontal
+Portrait = Vertical
