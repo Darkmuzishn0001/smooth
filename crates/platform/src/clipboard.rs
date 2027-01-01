@@ -305,6 +305,24 @@ pub fn promise(files: Vec<String>, bring: Bring) {
         let _ = PostMessageW(Some(crate::util::hwnd(h)), WM_APP, WPARAM(0), LPARAM(0));
     }
 }
+/// Whether the one who asks for a promise does so because the user pastes: it is the program in front, or belongs to it, and
+/// somebody has just used the keyboard or the mouse. Download managers and the like look at whatever is copied, also at what
+/// they are asked to leave out.
+pub fn pasted() -> bool {
+    use crate::wins::pid;
+    if crate::util::idle_seconds() > 2 {
+        return false;
+    }
+    unsafe {
+        let front = GetForegroundWindow();
+        // It need not say who it is.
+        let Ok(asks) = GetOpenClipboardWindow() else { return true };
+        let (asks, program) = (pid(asks), pid(front));
+        // Apps from the store are in a window of Windows.
+        let inner = || FindWindowExW(Some(front), None, w!("Windows.UI.Core.CoreWindow"), None).is_ok_and(|h| pid(h) == asks);
+        program != 0 && (asks == program || inner() || crate::util::ancestry(asks).contains(&program))
+    }
+}
 extern "system" fn promises(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     thread_local!(static NOW: RefCell<Option<Promise>> = const { RefCell::new(None) });
     match msg {

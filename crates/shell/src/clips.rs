@@ -83,6 +83,11 @@ pub fn sweep(stash: &Stash) {
     });
 }
 
+/// What is still on the phone stays there until somebody really pastes it.
+fn fetch_pasted(files: &[String]) -> bool {
+    clipboard::pasted() && media::fetch(files)
+}
+
 impl App {
     /// Is this text to be on the list?
     fn remembers(&self, t: &str) -> bool {
@@ -166,7 +171,7 @@ impl App {
                 let Some(name) = all.first().and_then(|f| std::path::Path::new(f).file_name()) else { return };
                 let name = name.to_string_lossy().into_owned();
                 let name = if all.len() > 1 { format!("{name} +{}", all.len() - 1) } else { name };
-                clipboard::promise(all.clone(), media::fetch);
+                clipboard::promise(all.clone(), fetch_pasted);
                 if self.st.cfg.feeds.clipboard {
                     self.keep(StashKind::Files(all));
                 }
@@ -501,7 +506,7 @@ impl App {
                 Some(clipboard::Clip::Text(t.clone()))
             }
             StashKind::Files(f) if media::waits(f) => {
-                clipboard::promise(f.clone(), media::fetch);
+                clipboard::promise(f.clone(), fetch_pasted);
                 return true;
             }
             StashKind::Files(f) => {
