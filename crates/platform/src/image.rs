@@ -3,6 +3,7 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Imaging::*;
+use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -137,6 +138,37 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
         let d = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
         copy_out(&f, &d.GetFrame(0)?.cast()?, max)
     }
+}
+/// The same for a photo, the right way up and with its longer side at most `max`. Cameras note how they were held, and leave the turning to whoever shows it.
+pub fn decode_photo(bytes: &[u8], max: u32) -> Result<Pixels> {
+    let held = unsafe {
+        let s = wic()?.CreateStream()?;
+        s.InitializeFromMemory(bytes)?;
+        let d = wic()?.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
+        let mut v = PROPVARIANT::default();
+        // The place for it in a JPEG file. Others have none, or are turned by Windows.
+        let known = d.GetFrame(0)?.GetMetadataQueryReader().and_then(|q| q.GetMetadataByName(w!("/app1/ifd/{ushort=274}"), &mut v));
+        known.ok().and_then(|()| u16::try_from(&v).ok())
+    };
+    let p = decode(bytes, max)?;
+    Ok(match held {
+        Some(6) => turn(&p),
+        Some(3) => turn(&turn(&p)),
+        Some(8) => turn(&turn(&turn(&p))),
+        _ => p,
+    })
+}
+/// A quarter to the right.
+fn turn(p: &Pixels) -> Pixels {
+    let (w, h) = (p.w as usize, p.h as usize);
+    let all = p.bgra.as_chunks::<4>().0;
+    let mut bgra = Vec::with_capacity(p.bgra.len());
+    for x in 0..w {
+        for y in (0..h).rev() {
+            bgra.extend(all[y * w + x]);
+        }
+    }
+    Pixels { w: p.h, h: p.w, bgra }
 }
 pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
     Ok(std::fs::write(path, png(p)?)?)
@@ -329,6 +361,42 @@ mod tests {
         let mut shaped = square();
         shaped.bgra[3] = 0;
         assert_eq!(alpha(&round_off(shaped), 31, 0), 255);
+    }
+    #[test]
+    fn photos_stand_the_right_way_up() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        let px = |v: u8| [v, v, v, 255];
+        let p = Pixels { w: 3, h: 2, bgra: [1, 2, 3, 4, 5, 6].map(px).concat() };
+        let t = turn(&p);
+        assert_eq!((t.w, t.h, t.bgra), (2, 3, [4, 1, 5, 2, 6, 3].map(px).concat()));
+        // A JPEG file of 16 × 8 as Windows writes it, with a note from a camera put in front.
+        let jpeg = |held: u8| unsafe {
+            let (f, wide) = (wic().unwrap(), Pixels { w: 16, h: 8, bgra: vec![255; 16 * 8 * 4] });
+            let b = f.CreateBitmapFromMemory(wide.w, wide.h, &GUID_WICPixelFormat32bppPBGRA, wide.w * 4, &wide.bgra).unwrap();
+            let s = SHCreateMemStream(None).unwrap();
+            let e = f.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null()).unwrap();
+            e.Initialize(&s, WICBitmapEncoderNoCache).unwrap();
+            let mut fr = None;
+            e.CreateNewFrame(&mut fr, std::ptr::null_mut()).unwrap();
+            let fr = fr.unwrap();
+            fr.Initialize(None).unwrap();
+            fr.WriteSource(&b, std::ptr::null()).unwrap();
+            fr.Commit().unwrap();
+            e.Commit().unwrap();
+            let mut n = 0;
+            s.Seek(0, STREAM_SEEK_END, Some(&mut n)).unwrap();
+            s.Seek(0, STREAM_SEEK_SET, None).unwrap();
+            let mut out = vec![0u8; n as usize];
+            s.Read(out.as_mut_ptr() as _, n as u32, None).ok().unwrap();
+            let note = [&b"\xff\xe1\0\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0"[..], &[held, 0, 0, 0, 0, 0, 0, 0]].concat();
+            [&out[..2], &note, &out[2..]].concat()
+        };
+        for (held, size) in [(1, (16, 8)), (3, (16, 8)), (6, (8, 16)), (8, (8, 16))] {
+            let p = decode_photo(&jpeg(held), 0).unwrap();
+            assert_eq!((p.w, p.h), size, "{held}");
+        }
     }
     #[test]
     fn trimming_keeps_the_drawing() {

@@ -17,9 +17,10 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 /// The server answers only to its own version.
 const VERSION: &str = "5.2";
-const ON_PHONE: &str = "/data/local/tmp/smooth-phone.jar";
+/// The server of scrcpy on the phone.
+pub(super) const ON_PHONE: &str = "/data/local/tmp/smooth-phone.jar";
 
-fn tool(name: &str) -> PathBuf {
+pub(super) fn tool(name: &str) -> PathBuf {
     data_dir().join("phone").join(name)
 }
 /// Whether the tools are there. It says nothing about a phone.
@@ -98,7 +99,7 @@ struct Session {
     _shell: TcpStream,
 }
 fn session(phone: &str, wish: &str) -> Result<Session> {
-    adb(&["-s", phone, "push", &tool("scrcpy-server").to_string_lossy(), ON_PHONE])?;
+    super::files::place(phone, &mut std::fs::File::open(tool("scrcpy-server"))?, ON_PHONE)?;
     // So that two at the same time do not meet.
     let name = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u32 & 0x7fff_ffff);
     let to = to(phone);

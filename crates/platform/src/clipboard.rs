@@ -242,6 +242,22 @@ fn put(format: u32, data: &[u8]) -> bool {
         }
     }
 }
+/// DROPFILES: offset 20, unicode names, a double zero at the end.
+fn named(files: &[String]) -> Vec<u8> {
+    let mut b = vec![0u8; 20];
+    b[0] = 20;
+    b[16] = 1;
+    b.extend(files.iter().flat_map(|f| f.encode_utf16().chain([0])).chain([0]).flat_map(u16::to_le_bytes));
+    b
+}
+/// A picture that is a file: whoever takes files gets it as it is, and everyone else what can be seen in it.
+pub fn write_photo(owner: isize, file: &str, p: &Pixels) -> bool {
+    let Some(_open) = Open::new(owner) else { return false };
+    unsafe {
+        let _ = EmptyClipboard();
+    }
+    put(CF_HDROP.0 as u32, &named(&[file.into()])) && put(CF_DIB.0 as u32, &as_dib(p))
+}
 pub fn write(owner: isize, c: &Clip) -> bool {
     write_as(owner, c, false)
 }
@@ -264,14 +280,7 @@ fn write_as(owner: isize, c: &Clip, secret: bool) -> bool {
         }
         match c {
             Clip::Text(t) => put(CF_UNICODETEXT.0 as u32, &t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>()),
-            Clip::Files(f) => {
-                // DROPFILES: offset 20, unicode names, a double zero at the end.
-                let mut b = vec![0u8; 20];
-                b[0] = 20;
-                b[16] = 1;
-                b.extend(f.iter().flat_map(|f| f.encode_utf16().chain([0])).chain([0]).flat_map(u16::to_le_bytes));
-                put(CF_HDROP.0 as u32, &b)
-            }
+            Clip::Files(f) => put(CF_HDROP.0 as u32, &named(f)),
             Clip::Image(p) => put(CF_DIB.0 as u32, &as_dib(p)),
             // Both, because half of all programs know only one of them.
             Clip::Png(b) => {

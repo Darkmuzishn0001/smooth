@@ -1930,6 +1930,8 @@ impl App {
             }
             Msg::PhoneCopied(t) => self.phone_copied(t),
             Msg::PhoneShot(c) => self.phone_shot(c),
+            Msg::PhoneComing(name) => self.say(tr("Copying from your phone"), &name),
+            Msg::PhoneFiles(all, seen) => self.phone_files(all, seen),
             Msg::Given(name, true) => self.say(tr("Sent to your phone"), &name),
             Msg::Given(_, false) => self.say(tr("That did not work"), tr("Could not connect")),
             Msg::Towns(_, v) => {

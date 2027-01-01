@@ -113,6 +113,10 @@ pub enum Msg {
     Phone(smooth_platform::phone::Phone),
     /// This was copied on the phone.
     PhoneCopied(String),
+    /// Pictures or other files are on their way from its clipboard.
+    PhoneComing(String),
+    /// They are here. With what can be seen, if it is a single picture. Nothing came if there are none.
+    PhoneFiles(Vec<String>, Option<Pixels>),
     /// This picture was taken of its screen.
     PhoneShot(Copied),
     /// Files were sent there: what they are called, and whether they arrived.
@@ -268,6 +272,25 @@ pub fn phone_shots(link: &Link) {
             link.send(Msg::PhoneShot(Copied { small: None, ..c }));
         }
     }));
+}
+/// The longer side of a photo from the phone where it is pasted as a picture. Pasted as a file it is as it was taken.
+const PHOTO: u32 = 4096;
+/// Take the pictures, videos and other files that are copied on the phone.
+pub fn phone_media(link: &Link) {
+    use os::phone::media::Copy;
+    let link = link.clone();
+    let post = move |c| {
+        let m = match c {
+            Copy::Coming(name) => Msg::PhoneComing(name),
+            Copy::Failed => Msg::PhoneFiles(vec![], None),
+            Copy::Here(all) => {
+                let seen = if let [one] = &all[..] { std::fs::read(one).ok().filter(|b| b.len() < 60 << 20).and_then(|b| os::image::decode_photo(&b, PHOTO).ok()) } else { None };
+                Msg::PhoneFiles(all.iter().map(|p| p.to_string_lossy().into_owned()).collect(), seen)
+            }
+        };
+        link.send(m);
+    };
+    os::phone::media::watch(Arc::new(post));
 }
 /// Put files on the phone.
 pub fn give_phone(link: &Link, name: String, files: Vec<String>) {

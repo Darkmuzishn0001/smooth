@@ -4,6 +4,7 @@ use crate::{vault, Post};
 use std::io::{BufRead, BufReader, Cursor, Error, ErrorKind, Read, Result, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Where the gallery of the phone finds them.
@@ -24,7 +25,7 @@ fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 /// A name that is not among `there`, so that nothing on the phone is written over. Case makes no difference to Android.
-fn free(name: &str, there: &str) -> String {
+pub(super) fn free(name: &str, there: &str) -> String {
     let used = |n: &str| there.lines().any(|l| l.to_lowercase() == n.to_lowercase());
     let (stem, end) = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()).map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
     std::iter::once(name.to_string()).chain((1..).map(|n| format!("{stem} ({n}){end}"))).find(|n| !used(n)).unwrap_or_default()
@@ -61,6 +62,13 @@ fn upload(line: &mut (impl Read + Write), from: &mut impl Read, path: &str) -> R
     Err(Error::other(String::from_utf8_lossy(&take_all(line, n.min(4096))?).into_owned()))
 }
 
+/// Put a program on the phone, all of it at once: another one may be starting from the same file.
+pub(super) fn place(phone: &str, from: &mut impl Read, path: &str) -> Result<()> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let part = format!("{path}.{}-{}", std::process::id(), COUNT.fetch_add(1, Relaxed));
+    upload(&mut ask(&[&to(phone), "sync:"])?, from, &part)?;
+    says(phone, &format!("mv -f {} {}", quote(&part), quote(path))).map(drop)
+}
 /// All files in a folder and the folders in it, with what comes after `name` on the phone. Links are left alone: they may go round
 /// in circles.
 fn within(path: &Path, name: String, all: &mut Vec<(PathBuf, String)>) -> Result<()> {

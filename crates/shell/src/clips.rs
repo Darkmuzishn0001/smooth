@@ -18,7 +18,7 @@ use smooth_core::rect;
 use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_platform::image::Pixels;
-use smooth_platform::phone::{files, wifi};
+use smooth_platform::phone::{files, media, wifi};
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -93,14 +93,40 @@ impl App {
         let on = f.phone && !self.run.hands_off;
         if on {
             wifi::share(self.link.post(Msg::PhoneCopied));
+            jobs::phone_media(&self.link);
         } else {
             wifi::unshare();
+            media::unwatch();
         }
         if on && f.phone_shots && f.clipboard {
             jobs::phone_shots(&self.link);
         } else {
             files::unwatch();
         }
+    }
+    /// Files were copied on the phone, and can be pasted here now.
+    pub fn phone_files(&mut self, all: Vec<String>, seen: Option<Pixels>) {
+        if !self.st.cfg.feeds.phone {
+            return;
+        }
+        let Some(first) = all.first() else {
+            return self.say(tr("That did not work"), tr("The phone does not hand this over"));
+        };
+        let name = std::path::Path::new(first).file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = if all.len() > 1 { format!("{name} +{}", all.len() - 1) } else { name };
+        let host = self.link_host();
+        let there = match &seen {
+            Some(p) => clipboard::write_photo(host, first, p),
+            None => clipboard::write(host, &clipboard::Clip::Files(all.clone())),
+        };
+        if self.st.cfg.feeds.clipboard {
+            self.keep(StashKind::Files(all));
+        }
+        if there {
+            self.say(tr("Copied from your phone"), &name);
+        }
+        let kept: Vec<String> = self.st.stash.items.iter().filter(|i| i.pinned).filter_map(|i| if let StashKind::Files(f) = &i.kind { Some(f.clone()) } else { None }).flatten().collect();
+        util::thread("tidy phone", move || media::tidy(&kept));
     }
     pub fn phone_shot(&mut self, c: Copied) {
         if self.st.cfg.feeds.clipboard {
