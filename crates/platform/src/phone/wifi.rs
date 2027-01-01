@@ -411,6 +411,19 @@ mod tests {
         assert!(board().open);
         unshare();
     }
+    /// Opens the output and plays what the phone plays, for a few seconds.
+    #[test]
+    #[ignore = "needs a paired phone"]
+    fn a_phone_is_heard() {
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        let (began, told) = (Instant::now(), std::cell::RefCell::new(vec![]));
+        let end = play(&|| began.elapsed() < Duration::from_secs(6), &|on| told.borrow_mut().push((on, began.elapsed())));
+        println!("{end:?} {:?}", told.borrow());
+        assert_eq!(end, End::Done);
+        assert!(told.borrow().len() == 1);
+    }
     #[test]
     fn sound_neither_stutters_nor_lags() {
         assert_eq!((silence(0), silence(1), silence(MOST), silence(MOST + 1)), (Some(AHEAD), Some(0), Some(0), None));
