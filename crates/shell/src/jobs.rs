@@ -117,14 +117,16 @@ pub enum Msg {
     Camera(os::phone::camera::Camera),
     /// Windows has the webcam now, or somebody did not allow that.
     CameraReady(bool),
-    /// Pictures or other files are on their way from its clipboard.
-    PhoneComing(String),
+    /// So much of something large from its clipboard is here. `None`: it is no longer on its way.
+    PhoneComing(Option<os::phone::media::Coming>),
     /// They are here. With what can be seen, if it is a single picture. Nothing came if there are none.
     PhoneFiles(Vec<String>, Option<Pixels>),
     /// This picture was taken of its screen.
     PhoneShot(Copied),
-    /// Files were sent there: what they are called, and whether they arrived.
-    Given(String, bool),
+    /// So many percent of these files are on their way there.
+    Giving(u64, u8),
+    /// They were sent: what they are called, and whether they arrived.
+    Given(u64, String, bool),
     Events(u64, Vec<Event>),
     Github(u64, Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
@@ -285,7 +287,8 @@ pub fn phone_media(link: &Link) {
     let link = link.clone();
     let post = move |c| {
         let m = match c {
-            Copy::Coming(name) => Msg::PhoneComing(name),
+            Copy::Coming(c) => Msg::PhoneComing(Some(c)),
+            Copy::Over => Msg::PhoneComing(None),
             Copy::Failed => Msg::PhoneFiles(vec![], None),
             Copy::Here(all) => {
                 let seen = if let [one] = &all[..] { std::fs::read(one).ok().filter(|b| b.len() < 60 << 20).and_then(|b| os::image::decode(&b, PHOTO).ok()) } else { None };
@@ -294,12 +297,16 @@ pub fn phone_media(link: &Link) {
         };
         link.send(m);
     };
-    os::phone::media::watch(Arc::new(post));
+    os::phone::media::watch([tr("Copying from your phone").into(), tr("Copied from your phone").into()], Arc::new(post));
 }
 /// Put files on the phone.
-pub fn give_phone(link: &Link, name: String, files: Vec<String>) {
+pub fn give_phone(link: &Link, id: u64, name: String, files: Vec<String>) {
     let link = link.clone();
-    thread("to the phone", move || link.send(Msg::Given(name, os::phone::files::give(&files).is_ok())));
+    let words = [tr("Sending to your phone").into(), tr("Sent to your phone").into()];
+    thread("to the phone", move || {
+        let done = os::phone::files::give(&files, &name, &words, |percent| link.send(Msg::Giving(id, percent)));
+        link.send(Msg::Given(id, name, done.is_ok()));
+    });
 }
 /// The longer side of a picture that is looked at closely.
 pub const BIG: u32 = 720;

@@ -904,6 +904,7 @@ impl App {
             st.code.as_ref().map(|c| c.until),
             st.shot.map(|s| s.until),
             st.gives_way(),
+            st.parcels.last().map(|p| p.new_until),
         ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
@@ -1937,10 +1938,17 @@ impl App {
             }
             Msg::PhoneCopied(t) => self.phone_copied(t),
             Msg::PhoneShot(c) => self.phone_shot(c),
-            Msg::PhoneComing(name) => self.say(tr("Copying from your phone"), &name),
+            Msg::PhoneComing(Some(c)) => self.parcel(FROM_PHONE, &c.name, c.percent),
+            Msg::PhoneComing(None) => self.unpack(FROM_PHONE),
+            Msg::Giving(id, percent) => self.parcel(id, "", Some(percent)),
             Msg::PhoneFiles(all, seen) => self.phone_files(all, seen),
-            Msg::Given(name, true) => self.say(tr("Sent to your phone"), &name),
-            Msg::Given(_, false) => self.say(tr("That did not work"), tr("Could not connect")),
+            Msg::Given(id, name, done) => {
+                self.unpack(id);
+                match done {
+                    true => self.say(tr("Sent to your phone"), &name),
+                    false => self.say(tr("That did not work"), tr("Could not connect")),
+                }
+            }
             Msg::Towns(_, v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -2691,11 +2699,13 @@ impl App {
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.offers(monitor) || st.hint.as_ref().is_some_and(|h| h.until > now);
         let song = st.music().is_some() && st.song_until.is_some_and(|t| t > now);
+        // What may take minutes is not in the way for all that time.
+        let parcel = st.parcels.last().is_some_and(|p| p.new_until > now);
         let typing = st.keyboard_until.is_some_and(|t| t > now);
         let level = [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
         let toast = st.cfg.alerts.card == Corner::Off && st.toast.as_ref().is_some_and(|t| t.until > now);
         let told = st.tells(monitor) && (code || toast);
-        level || (!full || st.cfg.alerts.over_full) && told || !full && (shot || song || typing)
+        level || (!full || st.cfg.alerts.over_full) && told || !full && (shot || song || typing || parcel)
     }
     /// Where the pointer is on the desktop, or where a finger was a moment ago. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {

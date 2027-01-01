@@ -161,6 +161,7 @@ impl App {
     }
     /// Files were copied on the phone, and can be pasted here now.
     pub fn phone_files(&mut self, all: Vec<String>, seen: Option<Pixels>) {
+        self.unpack(FROM_PHONE);
         if !self.st.cfg.feeds.phone {
             return;
         }
@@ -201,8 +202,25 @@ impl App {
         if files.is_empty() {
             return self.say(tr("It is no longer there"), tr("The file was moved or deleted"));
         }
-        self.say(tr("Sending to your phone"), &name);
-        jobs::give_phone(&self.link, name, files);
+        let n = self.st.parcels.iter().map(|p| p.id).fold(FROM_PHONE, u64::max) + 1;
+        self.parcel(n, &name, Some(0));
+        jobs::give_phone(&self.link, n, name, files);
+    }
+    /// Files are on their way to the phone or from it, and so much is done. The pill says so until they are there.
+    pub fn parcel(&mut self, id: u64, name: &str, percent: Option<u8>) {
+        if let Some(p) = self.st.parcels.iter_mut().find(|p| p.id == id) {
+            p.percent = percent;
+        } else if !name.is_empty() {
+            let new_until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+            let p = Parcel { id, name: name.into(), percent, new_until };
+            crate::uia::announce(self, &format!("{} {name}", p.what()));
+            self.st.parcels.push(p);
+        }
+        self.dirty |= topic::PILL;
+    }
+    pub fn unpack(&mut self, id: u64) {
+        self.st.parcels.retain(|p| p.id != id);
+        self.dirty |= topic::PILL;
     }
     /// The same text can now be pasted on the phone.
     pub fn to_phone(&self, t: &str) {

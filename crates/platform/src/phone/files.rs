@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Cursor, Error, ErrorKind, Read, Result, Write}
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Where the gallery of the phone finds them.
 const PICTURES: &str = "/sdcard/Pictures/Smooth";
@@ -21,7 +21,7 @@ fn folder(name: &str) -> &'static str {
     }
 }
 /// A word for the shell of the phone, whatever is in it.
-fn quote(word: &str) -> String {
+pub(super) fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 /// A name that is not among `there`, so that nothing on the phone is written over. Case makes no difference to Android.
@@ -84,24 +84,81 @@ fn within(path: &Path, name: String, all: &mut Vec<(PathBuf, String)>) -> Result
     }
     Ok(())
 }
-/// Put copies of these files and folders on the phone.
-pub fn give(files: &[String]) -> Result<()> {
+/// How much of something has gone by.
+pub(super) struct Meter {
+    pub total: u64,
+    done: u64,
+    said: Option<(u8, Instant)>,
+}
+impl Meter {
+    pub fn new(total: u64) -> Meter {
+        Meter { total, done: 0, said: None }
+    }
+    /// So much more. The percent, if it is time to say so: a few times a second. It is not complete before somebody says so.
+    pub fn add(&mut self, n: usize) -> Option<u8> {
+        self.done += n as u64;
+        let now = (self.done.saturating_mul(100) / self.total.max(1)).min(99) as u8;
+        let new = self.said.is_none_or(|(p, at)| p != now && at.elapsed() > Duration::from_millis(250));
+        new.then(|| self.said = Some((now, Instant::now()))).map(|_| now)
+    }
+}
+/// What is read from it is counted.
+struct Counted<'a, R>(R, &'a mut Meter, &'a mut dyn FnMut(u8));
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, b: &mut [u8]) -> Result<usize> {
+        let n = self.0.read(b)?;
+        if let Some(p) = self.1.add(n) {
+            self.2(p);
+        }
+        Ok(n)
+    }
+}
+/// From here on the phone has a notification, too, with how far it is.
+pub(super) const LARGE: u64 = 10 << 20;
+/// Show that notification, about `title`, with what is going on and what it says at the end. See `Notice.java`.
+fn notice(phone: &str, title: &str, words: &[String; 2]) -> Result<TcpStream> {
+    super::media::bring(phone)?;
+    let mut s = ask(&[&to(phone), &super::media::run("Notice", "")])?;
+    for t in [title, &words[0], &words[1]] {
+        let t: String = t.chars().take(200).collect();
+        s.write_all(&[&(t.len() as u16).to_be_bytes(), t.as_bytes()].concat())?;
+    }
+    Ok(s)
+}
+/// Put copies of these files and folders on the phone. `title` and `words` are for its notification, and `told` hears how many
+/// percent are on their way.
+pub fn give(files: &[String], title: &str, words: &[String; 2], told: impl Fn(u8)) -> Result<()> {
     let phone = phone(Duration::from_secs(3))?;
+    let (mut all, mut names) = (vec![], String::new());
     for f in files.iter().map(Path::new) {
         let name = f.file_name().unwrap_or_default().to_string_lossy();
         let folder = if f.is_dir() { OTHERS } else { folder(&name) };
-        let name = free(&name, &says(&phone, &format!("ls -a {} 2>/dev/null", quote(folder)))?);
-        let mut all = vec![];
+        // Those that are about to go there count as well.
+        let name = free(&name, &(says(&phone, &format!("ls -a {} 2>/dev/null", quote(folder)))? + "\n" + &names));
+        names += &format!("{name}\n");
         within(f, format!("{folder}/{name}"), &mut all)?;
-        for (from, to_path) in all {
-            let mut line = ask(&[&to(&phone), "sync:"])?;
-            // A large file may take the phone a while to put away.
-            line.set_read_timeout(Some(Duration::from_secs(60)))?;
-            match vault::ours(&from.to_string_lossy()) {
-                true => upload(&mut line, &mut Cursor::new(vault::read(from)?), &to_path)?,
-                false => upload(&mut line, &mut std::fs::File::open(from)?, &to_path)?,
-            }
+    }
+    let mut meter = Meter::new(all.iter().filter_map(|a| std::fs::metadata(&a.0).ok()).map(|m| m.len()).sum());
+    // It can do without.
+    let mut shown = (meter.total > LARGE).then(|| notice(&phone, title, words).ok()).flatten();
+    let mut say = |percent| {
+        told(percent);
+        if shown.as_mut().is_some_and(|s| s.write_all(&[b'P', percent]).is_err()) {
+            shown = None;
         }
+    };
+    for (from, to_path) in all {
+        let mut line = ask(&[&to(&phone), "sync:"])?;
+        // A large file may take the phone a while to put away.
+        line.set_read_timeout(Some(Duration::from_secs(60)))?;
+        match vault::ours(&from.to_string_lossy()) {
+            true => upload(&mut line, &mut Counted(Cursor::new(vault::read(from)?), &mut meter, &mut say), &to_path)?,
+            false => upload(&mut line, &mut Counted(std::fs::File::open(from)?, &mut meter, &mut say), &to_path)?,
+        }
+    }
+    if let Some(mut s) = shown {
+        // It ends with the connection, and has something left to say.
+        crate::util::thread("phone notice", move || drop(s.write_all(b"D").and_then(|_| s.read_to_end(&mut vec![]))));
     }
     Ok(())
 }
@@ -200,6 +257,17 @@ mod tests {
         assert_eq!(upload(&mut line, &mut &b"x"[..], "/a").unwrap_err().to_string(), "full");
     }
     #[test]
+    fn what_goes_by_is_counted_but_not_told_all_the_time() {
+        let (mut m, mut told) = (Meter::new(200), vec![]);
+        for _ in 0..4 {
+            Counted(&[1u8; 50][..], &mut m, &mut |p| told.push(p)).read_exact(&mut [0; 50]).unwrap();
+        }
+        assert_eq!(told, [25], "the others came at once");
+        m.said = Some((75, Instant::now() - Duration::from_secs(1)));
+        assert_eq!((m.add(0), m.add(0)), (Some(99), None));
+        assert_eq!(Meter::new(0).add(0), Some(0));
+    }
+    #[test]
     fn folders_go_with_all_that_is_in_them() {
         let top = std::env::temp_dir().join(format!("smooth-within-{}", std::process::id()));
         std::fs::create_dir_all(top.join("b")).unwrap();
@@ -212,6 +280,35 @@ mod tests {
         std::fs::remove_dir_all(&top).unwrap();
         assert_eq!(names, ["/x/t (1)/a.txt", "/x/t (1)/b/c.txt"]);
     }
+    /// Leaves nothing behind either.
+    #[test]
+    #[ignore = "needs a paired phone"]
+    fn a_phone_says_how_far_a_large_file_is() {
+        let name = "smooth large test.bin";
+        let here = std::env::temp_dir().join(name);
+        std::fs::write(&here, vec![7; 60 << 20]).unwrap();
+        let p = phone(Duration::from_secs(3)).unwrap();
+        let notes = || says(&p, "dumpsys notification --noredact | grep -A 45 'NotificationRecord.*pkg=com.android.shell' | grep -E 'android.(title|text|progress)='").unwrap();
+        let (told, seen, began) = (std::cell::RefCell::new(vec![]), std::cell::RefCell::new(String::new()), Instant::now());
+        let words = ["Sending".to_string(), "Sent".to_string()];
+        give(&[here.to_string_lossy().into_owned()], name, &words, |n| {
+            told.borrow_mut().push((n, began.elapsed().as_millis()));
+            if n > 40 && seen.borrow().is_empty() {
+                *seen.borrow_mut() = notes();
+            }
+        })
+        .unwrap();
+        println!("{:?} in {:?}\n{}", told.borrow(), began.elapsed(), seen.borrow());
+        std::thread::sleep(Duration::from_secs(1));
+        let after = notes();
+        // Another one takes it away.
+        drop(notice(&p, "", &words));
+        says(&p, &format!("rm {}", quote(&format!("{OTHERS}/{name}")))).unwrap();
+        std::fs::remove_file(&here).unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        println!("then {after}\nand last {}", notes());
+        assert!(seen.borrow().contains("android.progress=") && after.contains("(Sent)") && !notes().contains(name));
+    }
     /// Leaves nothing behind.
     #[test]
     #[ignore = "needs a paired phone"]
@@ -221,7 +318,7 @@ mod tests {
         let text = "né ".repeat(50_000);
         std::fs::write(&here, &text).unwrap();
         let (p, there) = (phone(Duration::from_secs(3)).unwrap(), format!("{OTHERS}/{name}"));
-        give(&[here.to_string_lossy().into_owned()]).unwrap();
+        give(&[here.to_string_lossy().into_owned()], name, &["".into(), "".into()], |_| {}).unwrap();
         let back = fetch(&p, &there);
         says(&p, &format!("rm {}", quote(&there))).unwrap();
         std::fs::remove_file(&here).unwrap();

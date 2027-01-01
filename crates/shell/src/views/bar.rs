@@ -351,6 +351,7 @@ fn detail(st: &State, i: Island, monitor: isize) -> String {
             all.join(comma())
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Pill if st.pill(monitor) == Pill::Parcel => st.parcels.last().and_then(|p| p.percent).map_or(String::new(), |p| percent(p as f32 / 100.0)),
         Island::Pill if st.pill(monitor) == Pill::Idle => match &st.weather {
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => degrees(st, w.temp) + comma() + super::widgets::sky_name(w.sky),
             _ => resting(st),
@@ -372,6 +373,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
             },
             Pill::Hint => (st.hint.as_ref().map(|h| format!("{} {}", h.what, h.how).trim().into())?, Act::Toggle(What::Home)),
             Pill::Send => (tr("Send to phone").into(), Act::None),
+            Pill::Parcel => (st.parcels.last().map(|p| pair(p.what(), &p.name))?, Act::Toggle(What::Home)),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (pair(tr("Copy"), &st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.cfg.pill.player { What::Player } else { What::Home })),
@@ -1491,13 +1493,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         Pill::Media => {
             let Some(t) = &st.track else { return };
             if st.cfg.pill.progress && t.duration > 0.0 {
-                f.add(0.0, |ui, _| {
-                    // Along the straight part of the edge.
-                    let a = ui.p.area();
-                    let line = rect(a.h / 2.0, a.h - 3.0, a.w - a.h, 2.0);
-                    ui.p.fill(line, 1.0, c.track);
-                    ui.p.fill(ui.fixed(rect(line.x, line.y, (line.w * (t.now() / t.duration) as f32).max(2.0), line.h), line), 1.0, music_color(st));
-                });
+                along(f, (t.now() / t.duration) as f32, music_color(st));
             }
             f.gap(EDGE);
             // As round as the end of the island.
@@ -1668,6 +1664,25 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             hint(f, *glyph, what, how, wide);
         }
         Pill::Send => hint(f, g::PHONE, tr("Send to phone"), "", wide),
+        Pill::Parcel => {
+            let Some(p) = st.parcels.last() else { return };
+            if let Some(n) = p.percent {
+                along(f, n as f32 / 100.0, c.accent);
+            }
+            f.gap(18.0);
+            f.icon(g::PHONE, 17.0, c.text);
+            f.gap(12.0);
+            let w = f.wide(&p.name, 13.0, 600).max(f.wide(p.what(), 11.5, 400)).ceil() + 2.0;
+            f.add(w.clamp(60.0, 210.0), |ui, r| {
+                ui.text(&p.name, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
+                ui.text(p.what(), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+            });
+            if let Some(n) = p.percent {
+                f.gap(12.0);
+                f.sized(&percent(n as f32 / 100.0), "99%", 13.0, 600, c.accent);
+            }
+            f.gap(18.0);
+        }
         Pill::Next(start, title) => {
             f.gap(16.0);
             planned(f, st, start, &title);
@@ -1759,11 +1774,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             });
             if st.cfg.pill.progress && t.duration > 0.0 {
                 f.gap(5.0);
-                f.add(2.0, |ui, r| {
-                    let r = r.center(26.0, 2.0);
-                    ui.p.fill(r, 1.0, c.track);
-                    ui.p.fill(ui.fixed(rect(r.x, r.y, (r.w * (t.now() / t.duration) as f32).max(2.0), r.h), r), 1.0, music_color(st));
-                });
+                f.add(2.0, |ui, r| line(ui, r.center(26.0, 2.0), (t.now() / t.duration) as f32, music_color(st)));
             }
             f.gap(6.0);
             f.add(18.0, |ui, r| ui.out.wave = Some((r.center(26.0, 18.0), music_color(st))));
@@ -1815,6 +1826,15 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
         }
         Pill::Hint => sign(f, st.hint.as_ref().map_or(g::BELL, |h| h.glyph)),
         Pill::Send => sign(f, g::PHONE),
+        Pill::Parcel => {
+            f.gap(10.0);
+            f.icon(g::PHONE, 17.0, c.text);
+            if let Some(n) = st.parcels.last().and_then(|p| p.percent) {
+                f.gap(4.0);
+                f.sized(&percent(n as f32 / 100.0), "99%", 12.5, 600, c.text);
+            }
+            f.gap(10.0);
+        }
         Pill::Shot => sign(f, g::CAMERA),
         Pill::Code => sign(f, g::KEY),
     }
@@ -1837,6 +1857,18 @@ fn lines(f: &mut Flow, time: &str, date: &str) {
     }
 }
 
+/// A thin line that shows how much of something is done.
+fn line(ui: &mut Ui, r: Rect, done: f32, color: Color) {
+    ui.p.fill(r, 1.0, ui.c.track);
+    ui.p.fill(ui.fixed(rect(r.x, r.y, (r.w * done).max(2.0), r.h), r), 1.0, color);
+}
+/// The same along the straight part of the edge of the pill.
+fn along(f: &mut Flow, done: f32, color: Color) {
+    f.add(0.0, |ui, _| {
+        let a = ui.p.area();
+        line(ui, rect(a.h / 2.0, a.h - 3.0, a.w - a.h, 2.0), done, color);
+    });
+}
 /// What has changed, in the middle of the pill.
 fn hint(f: &mut Flow, glyph: char, what: &str, how: &str, wide: f32) {
     let c = f.c;

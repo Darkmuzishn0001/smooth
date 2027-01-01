@@ -588,8 +588,30 @@ pub struct Hint {
 const SILENCE: Duration = Duration::from_secs(300);
 
 /// What the pill is showing while closed; the first that applies.
+/// Files on their way to the phone or from it.
+pub struct Parcel {
+    pub id: u64,
+    pub name: String,
+    /// How much is done, if anybody knows.
+    pub percent: Option<u8>,
+    /// Until then the pill comes out for it where the bar is hidden.
+    pub new_until: Instant,
+}
+/// The one that comes from there. There is only one clipboard.
+pub const FROM_PHONE: u64 = 0;
+impl Parcel {
+    pub fn what(&self) -> &'static str {
+        if self.id == FROM_PHONE {
+            tr("Copying from your phone")
+        } else {
+            tr("Sending to your phone")
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
+    /// The newest of the parcels.
+    Parcel,
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
     Volume,
@@ -764,6 +786,7 @@ pub struct State {
     pub hint: Option<Hint>,
     /// The screen on whose pill something for the phone is held.
     pub sending: Option<isize>,
+    pub parcels: Vec<Parcel>,
     pub keys: Option<Keys>,
     /// How bright the panel is in percent, if Windows tells.
     pub bright: Option<u8>,
@@ -979,6 +1002,7 @@ impl State {
             light: None,
             hint: None,
             sending: None,
+            parcels: vec![],
             keys: None,
             bright: None,
             tray: vec![],
@@ -1411,7 +1435,9 @@ impl State {
     /// What it shows when nothing has just happened. That can last for hours.
     pub fn pill_rest(&self) -> Pill {
         let busy = !self.busy_agents().is_empty();
-        if self.timer.is_some() {
+        if !self.parcels.is_empty() {
+            Pill::Parcel
+        } else if self.timer.is_some() {
             Pill::Timer
         } else if let Some(what) = self.scrolled_to() {
             what
@@ -1457,6 +1483,7 @@ impl State {
             Pill::Agents => self.busy_agents().first().map(|a| format!("{}{}", a.id, a.phase.waits())),
             Pill::Next(start, title) => Some(format!("{start}{title}")),
             Pill::Media => Some("music".into()),
+            Pill::Parcel => self.parcels.last().map(|p| format!("parcel{}", p.id)),
             _ => None,
         }
     }

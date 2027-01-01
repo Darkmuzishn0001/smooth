@@ -12,7 +12,6 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import com.genymobile.scrcpy.FakeContext;
-import com.genymobile.scrcpy.Workarounds;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.FileDescriptor;
@@ -20,7 +19,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -35,6 +33,8 @@ public final class Copied {
     /** Nobody waits for more than this. */
     private static final long LARGEST = 2L << 30;
     private static final int MOST = 100;
+    /** From here on a notification says how far it is, as `media.rs` does on the computer. */
+    private static final long LARGE = 10 << 20;
 
     private static final class One {
         String name;
@@ -47,25 +47,23 @@ public final class Copied {
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final AtomicInteger last = new AtomicInteger();
     private final DataOutputStream out;
+    private final String doing;
+    private final String done;
     private String before = "";
+    private Notice notice;
+    private String title = "";
+    private long told;
 
-    private Copied(OutputStream out) {
+    private Copied(OutputStream out, String doing, String done) {
+        this.doing = doing;
+        this.done = done;
         this.out = new DataOutputStream(new BufferedOutputStream(out, 1 << 16));
     }
 
     public static void main(String[] args) throws Exception {
         OutputStream out = new FileOutputStream(FileDescriptor.out);
-        // Whatever Android has to say must not get in between.
-        PrintStream nowhere = new PrintStream(new OutputStream() {
-            @Override
-            public void write(int b) {
-            }
-        });
-        System.setOut(nowhere);
-        System.setErr(nowhere);
-        Looper.prepareMainLooper();
-        Workarounds.apply();
-        Copied copied = new Copied(out);
+        Notice.prepare();
+        Copied copied = new Copied(out, args[0], args[1]);
         copied.out.writeByte('H');
         copied.out.flush();
         copied.board.addPrimaryClipChangedListener(copied::changed);
@@ -77,10 +75,11 @@ public final class Copied {
             } catch (IOException e) {
                 // It is over as well.
             }
+            copied.notice(-1, true);
             System.exit(0);
         });
         end.start();
-        if (args.length > 0) {
+        if (args.length > 2) {
             // For trials: what is on the clipboard already.
             copied.changed();
         }
@@ -122,6 +121,7 @@ public final class Copied {
             try {
                 send(all, turn);
             } catch (IOException e) {
+                notice(-1, true);
                 System.exit(1);
             }
         });
@@ -167,13 +167,43 @@ public final class Copied {
         return one;
     }
 
+    /** Says how far it is, now and then, or takes that away. It can do without. */
+    private synchronized void notice(int percent, boolean over) {
+        try {
+            if (over) {
+                if (notice != null) {
+                    notice.end(percent == 100);
+                    notice = null;
+                }
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (notice == null) {
+                notice = new Notice(title, doing, done);
+            } else if (now - told < 500) {
+                return;
+            }
+            told = now;
+            notice.at(percent);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // Then the phone says nothing.
+        }
+    }
+
     private void send(List<One> all, int turn) throws IOException {
+        long total = 0;
+        long done = 0;
+        for (One one : all) {
+            total = one.size < 0 || total < 0 ? -1 : total + one.size;
+        }
+        title = all.isEmpty() ? "" : all.get(0).name + (all.size() > 1 ? " +" + (all.size() - 1) : "");
         out.writeByte('C');
         out.writeInt(all.size());
+        // Less than nothing: nobody knows.
+        out.writeLong(total);
         byte[] piece = new byte[1 << 16];
         for (One one : all) {
             out.writeUTF(one.name.length() > 200 ? one.name.substring(one.name.length() - 200) : one.name);
-            out.writeLong(one.size);
             out.flush();
             int end = 0;
             try (AssetFileDescriptor f = one.file; InputStream in = f.createInputStream()) {
@@ -192,6 +222,10 @@ public final class Copied {
                         out.writeInt(n);
                         out.write(piece, 0, n);
                         sent += n;
+                        done += n;
+                        if (Math.max(total, done) > LARGE) {
+                            notice(total < 0 ? -1 : (int) Math.min(99, done * 100 / total), false);
+                        }
                     }
                 }
             }
@@ -199,7 +233,9 @@ public final class Copied {
             out.writeInt(end);
         }
         // Something else has been copied in the meantime, and this is of no use any more.
-        out.writeByte(turn == last.get() ? 'E' : 'X');
+        boolean wanted = turn == last.get();
+        out.writeByte(wanted ? 'E' : 'X');
         out.flush();
+        notice(wanted ? 100 : -1, true);
     }
 }

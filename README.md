@@ -115,7 +115,7 @@ language is [a small change](CONTRIBUTING.md#languages).
 | click on an app with several windows | the next one. *Settings → Apps and windows → Several windows of an app* can show all of them instead, or give each an icon |
 | drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
 | drop a file on an app | the app opens it. Wait instead, and its window comes forward, or its windows to choose from; over *Show desktop* the desktop does |
-| drop a file on the pill | it turns into *Send to phone*, and the file goes to your phone, if you share the clipboard with it, and stays in the stash. On any other island it only goes into the stash |
+| drop a file on the pill | it turns into *Send to phone*, and the file goes to your phone, if you share the clipboard with it, and stays in the stash. The pill shows how far it is, and for a large file the phone does, too. On any other island it only goes into the stash |
 | drop a program or a shortcut between the apps | it is pinned there |
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon to pin it, unpin it or end its program |
 | <kbd>Shift</kbd>+*Restart* | restart into the recovery options of Windows |
