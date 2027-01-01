@@ -94,17 +94,17 @@ pub(super) fn to(phone: &str) -> String {
 }
 
 /// What runs on the phone, which ends with this.
-struct Session {
-    line: TcpStream,
+pub(super) struct Session {
+    pub line: TcpStream,
     _shell: TcpStream,
 }
-fn session(phone: &str, wish: &str) -> Result<Session> {
+pub(super) fn session(phone: &str, wish: &str) -> Result<Session> {
     super::files::place(phone, &mut std::fs::File::open(tool("scrcpy-server"))?, ON_PHONE)?;
     // So that two at the same time do not meet.
     let name = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u32 & 0x7fff_ffff);
     let to = to(phone);
     let run = format!(
-        "shell:CLASSPATH={ON_PHONE} app_process / com.genymobile.scrcpy.Server {VERSION} scid={name:08x} log_level=error tunnel_forward=true video=false cleanup=false power_on=false send_device_meta=false {wish}"
+        "shell:CLASSPATH={ON_PHONE} app_process / com.genymobile.scrcpy.Server {VERSION} scid={name:08x} log_level=error tunnel_forward=true cleanup=false power_on=false send_device_meta=false {wish}"
     );
     let _shell = ask(&[&to, &run])?;
     let (door, until) = (format!("localabstract:scrcpy_{name:08x}"), Instant::now() + Duration::from_secs(6));
@@ -180,7 +180,7 @@ impl Speaker {
 
 /// Play the sound of the phone here until nobody wants it any more or the line breaks.
 fn sound(phone: &str, wanted: &dyn Fn() -> bool, heard: &mut dyn FnMut()) -> Result<()> {
-    let mut s = session(phone, "control=false audio_codec=raw")?;
+    let mut s = session(phone, "video=false control=false audio_codec=raw")?;
     if take::<4>(&mut s.line)? != *b"\0raw" {
         return Err(ErrorKind::Unsupported.into());
     }
@@ -342,7 +342,7 @@ pub fn unshare() {
 }
 fn listen(turn: u32, post: &Post<String>) -> Result<()> {
     let phone = BOARD.wait(turn)?;
-    let mut s = session(&phone, "audio=false control=true clipboard_autosync=true")?;
+    let mut s = session(&phone, "video=false audio=false control=true clipboard_autosync=true")?;
     BOARD.hold(turn, &s.line)?;
     *both() = Some(String::new());
     loop {

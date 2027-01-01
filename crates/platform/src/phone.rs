@@ -1,5 +1,6 @@
 //! The sound of a phone on this computer: over Wi-Fi if it can be, and otherwise as over a Bluetooth speaker. That one Windows
 //! plays on the output that is in use, for as long as somebody holds on to the connection.
+pub mod camera;
 pub mod files;
 pub mod media;
 pub mod wifi;

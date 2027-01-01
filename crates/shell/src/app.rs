@@ -618,6 +618,7 @@ impl App {
         a.look_at_keyboard();
         a.look_for_drives();
         a.share_clipboard();
+        a.show_camera();
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -1927,6 +1928,12 @@ impl App {
                     }
                     _ => {}
                 }
+            }
+            Msg::Camera(c) => self.phone_camera(c),
+            Msg::CameraReady(true) => self.show_camera(),
+            Msg::CameraReady(false) => {
+                self.set(|c| c.feeds.phone_camera = false);
+                self.say(tr("Phone camera"), tr("Windows did not let it in"));
             }
             Msg::PhoneCopied(t) => self.phone_copied(t),
             Msg::PhoneShot(c) => self.phone_shot(c),
@@ -3557,7 +3564,7 @@ impl App {
         self.say_long(&title, when.trim_end(), To::Event(link));
     }
     /// Say something that somebody who has just left the desk should still find.
-    fn say_long(&mut self, title: &str, body: &str, to: To) {
+    pub fn say_long(&mut self, title: &str, body: &str, to: To) {
         self.say(title, body);
         if let Some(t) = &mut self.st.toast {
             (t.to, t.until) = (to, t.until.max(Instant::now() + Duration::from_secs(20)));
@@ -3665,6 +3672,9 @@ impl App {
         }
         if (was.feeds.phone, was.feeds.phone_shots, was.feeds.clipboard) != (now.feeds.phone, now.feeds.phone_shots, now.feeds.clipboard) {
             self.share_clipboard();
+        }
+        if was.feeds.phone_camera != now.feeds.phone_camera {
+            self.switch_camera();
         }
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();

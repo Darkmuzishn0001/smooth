@@ -4,6 +4,7 @@ use crate::win::{call, Call};
 use smooth_core::i18n::{pair, tr};
 use smooth_core::store::write_atomic;
 use smooth_core::APP;
+use smooth_platform::phone::{self, camera};
 use smooth_platform::{apps, taskbar, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
@@ -81,6 +82,23 @@ fn stop(file: &Path) -> Done {
 
 /// What plays Rive files, if it came along.
 const PLAYER: &str = "smooth-rive.dll";
+/// What makes a webcam of the phone, if it came along.
+const CAMERA: &str = camera::LIBRARY;
+
+/// Whether the phone can be a webcam here.
+pub fn has_camera() -> bool {
+    phone::wifi::ready() && (camera::installed() || exe().with_file_name(CAMERA).is_file())
+}
+/// Started as an administrator: put the webcam where the camera service of Windows finds it, or take it away.
+pub fn camera(on: bool) {
+    if !on {
+        return camera::uninstall();
+    }
+    if let Err(e) = camera::install(&exe().with_file_name(CAMERA)) {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}
 
 /// Whether this is the installed copy, and not one that runs from where it was downloaded to.
 pub fn installed() -> bool {
@@ -99,10 +117,12 @@ pub fn install() -> Done {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
         std::fs::copy(&from, &to).map_err(wrong)?;
-        // Smooth works without it, so it may be missing.
-        let player = from.with_file_name(PLAYER);
-        if player.is_file() {
-            std::fs::copy(&player, home().join(PLAYER)).map_err(wrong)?;
+        // Smooth works without them, so they may be missing.
+        for f in [PLAYER, CAMERA] {
+            let file = from.with_file_name(f);
+            if file.is_file() {
+                std::fs::copy(&file, home().join(f)).map_err(wrong)?;
+            }
         }
     }
     let path = to.to_string_lossy();
@@ -160,6 +180,9 @@ pub fn uninstall() -> Done {
             let _ = std::fs::remove_file(f);
         }
     }
+    if camera::installed() {
+        util::elevated("--camera off");
+    }
     set_autostart(false)?;
     let _ = std::fs::remove_file(shortcut());
     crate::update::clean_beside(&to);
@@ -175,11 +198,13 @@ pub fn uninstall() -> Done {
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // these files, and its folder if nothing else is in it.
-        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" \"{}\" & rmdir \"{}\"", to.display(), home().join(PLAYER).display(), home().display());
+        let line = format!("/C ping -n 4 127.0.0.1 >nul & del /q \"{}\" \"{}\" \"{}\" & rmdir \"{}\"", to.display(), home().join(PLAYER).display(), home().join(CAMERA).display(), home().display());
         Command::new(util::system("cmd.exe")).raw_arg(line).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW.0).spawn().map_err(wrong)?;
     } else {
         let _ = std::fs::remove_file(&to);
-        let _ = std::fs::remove_file(home().join(PLAYER));
+        for f in [PLAYER, CAMERA] {
+            let _ = std::fs::remove_file(home().join(f));
+        }
         let _ = std::fs::remove_dir(home());
     }
     Ok(())

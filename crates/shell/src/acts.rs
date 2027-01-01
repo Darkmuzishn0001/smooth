@@ -453,7 +453,12 @@ impl App {
                     _ => {}
                 }
             }
+            Act::NoteDismiss(_) if self.st.toast.as_ref().is_some_and(|t| t.to == To::Camera) => self.act(Act::PhoneCamera(None), at),
             Act::NoteDismiss(id) => self.dismiss(id),
+            Act::PhoneCamera(side) => {
+                phone::camera::answer(side);
+                self.camera_settled();
+            }
             Act::NotesDismiss(ids) => ids.into_iter().for_each(|id| self.dismiss(id)),
             Act::Unfold(from) => {
                 self.st.unfolded = Some(from).filter(|f| self.st.unfolded.as_ref() != Some(f));

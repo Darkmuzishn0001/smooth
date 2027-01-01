@@ -359,6 +359,8 @@ pub enum Act {
     Hotspot(bool),
     /// Play the sound of a phone here, or no longer.
     Phone(bool),
+    /// Whether a program may use its camera, and which one.
+    PhoneCamera(Option<smooth_platform::phone::camera::Side>),
     /// Connect a VPN, or let it go.
     Vpn(String, bool),
     Night(bool),
@@ -503,6 +505,8 @@ pub enum To {
     Timer(bool),
     /// Something in the calendar, with the address if it is a video call.
     Event(Option<String>),
+    /// May a program use the camera of the phone?
+    Camera,
 }
 
 /// What is known about new versions.

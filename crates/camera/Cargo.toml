@@ -1,0 +1,16 @@
+[package]
+name = "smooth-camera"
+description = "The webcam that Windows shows to other programs, with the picture of the phone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+name = "smooth_camera"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+windows.workspace = true
+windows-core.workspace = true

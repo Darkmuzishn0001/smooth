@@ -113,6 +113,10 @@ pub enum Msg {
     Phone(smooth_platform::phone::Phone),
     /// This was copied on the phone.
     PhoneCopied(String),
+    /// A program wants its camera, or wants it no longer.
+    Camera(os::phone::camera::Camera),
+    /// Windows has the webcam now, or somebody did not allow that.
+    CameraReady(bool),
     /// Pictures or other files are on their way from its clipboard.
     PhoneComing(String),
     /// They are here. With what can be seen, if it is a single picture. Nothing came if there are none.

@@ -430,6 +430,30 @@ pub fn run(target: &str, args: &str, admin: bool) -> bool {
         r.0 as isize > 32
     }
 }
+/// Run this program once more as an administrator, and wait for it. Windows asks first. Whether it went well.
+pub fn elevated(args: &str) -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let (exe, args) = (HSTRING::from(exe.as_os_str()), HSTRING::from(args));
+    unsafe {
+        let mut i = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+            lpVerb: w!("runas"),
+            lpFile: PCWSTR(exe.as_ptr()),
+            lpParameters: PCWSTR(args.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        if ShellExecuteExW(&mut i).is_err() || i.hProcess.is_invalid() {
+            return false;
+        }
+        let mut code = 1;
+        WaitForSingleObject(i.hProcess, INFINITE);
+        let known = GetExitCodeProcess(i.hProcess, &mut code);
+        let _ = CloseHandle(i.hProcess);
+        known.is_ok() && code == 0
+    }
+}
 /// Open a file with the program that changes such files.
 pub fn edit(path: &str) -> bool {
     unsafe { ShellExecuteW(None, w!("edit"), &HSTRING::from(path), None, None, SW_SHOWNORMAL).0 as isize > 32 }

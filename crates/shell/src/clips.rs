@@ -18,6 +18,7 @@ use smooth_core::rect;
 use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_platform::image::Pixels;
+use smooth_platform::phone::camera::{self, Camera};
 use smooth_platform::phone::{files, media, wifi};
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
@@ -102,6 +103,44 @@ impl App {
             jobs::phone_shots(&self.link);
         } else {
             files::unwatch();
+        }
+    }
+    /// The camera of the phone was switched on or off in the settings.
+    pub fn switch_camera(&self) {
+        if !self.st.cfg.feeds.phone_camera || camera::installed() {
+            return self.show_camera();
+        }
+        let link = self.link.clone();
+        util::thread("camera setup", move || link.send(Msg::CameraReady(util::elevated("--camera on") && camera::installed())));
+    }
+    /// Other programs see the webcam as long as it is wanted.
+    pub fn show_camera(&self) {
+        if self.st.cfg.feeds.phone_camera && camera::installed() && !self.run.hands_off {
+            camera::serve(self.link.post(Msg::Camera));
+        } else {
+            camera::stop();
+        }
+    }
+    pub fn phone_camera(&mut self, c: Camera) {
+        match c {
+            Camera::Wanted => {
+                let who = self.st.in_use.camera.first().map(|p| self.st.app_name(p));
+                let body = who.unwrap_or_else(|| tr("A program wants a picture").into());
+                self.say_long(tr("Use the camera of your phone?"), &body, To::Camera);
+                if let Some(t) = &mut self.st.toast {
+                    t.until = std::time::Instant::now() + camera::PATIENCE;
+                }
+            }
+            Camera::Settled => self.camera_settled(),
+            Camera::Missing => self.say(tr("Phone camera"), tr("Could not connect")),
+            Camera::Failed => self.say(tr("Phone camera"), tr("That did not work")),
+        }
+    }
+    /// Nothing is to be answered any more.
+    pub fn camera_settled(&mut self) {
+        if self.st.toast.as_ref().is_some_and(|t| t.to == To::Camera) {
+            self.st.toast = None;
+            self.dirty |= topic::NOTES;
         }
     }
     /// Files were copied on the phone, and can be pasted here now.

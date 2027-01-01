@@ -543,6 +543,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         let note = os::notify::Note { title: "win.ini".into(), body: format!("{} · 2.4 MB", tr("Downloaded")), aumid: String::new(), face: None, source: None, ..st.notes[0].clone() };
                         st.toast = Some(Toast { note, until: soon, to: To::File(r"C:\Windows\win.ini".into()) })
                     }
+                    "camera" => {
+                        let note = os::notify::Note { title: tr("Use the camera of your phone?").into(), body: "Microsoft Teams".into(), ..over(st).note };
+                        st.toast = Some(Toast { note, until: soon, to: To::Camera })
+                    }
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "agent-copilot" => st.agents = Some(vec![Agent { by: Maker::Copilot, ..agent("Dark theme for the settings", Phase::Approval) }]),

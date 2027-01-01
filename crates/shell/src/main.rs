@@ -77,6 +77,7 @@ fn main() {
             }
         }
         "--install" => end(install::install()),
+        "--camera" => install::camera(arg(1) == "on"),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),
         "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
