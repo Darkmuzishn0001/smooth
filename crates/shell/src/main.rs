@@ -60,6 +60,13 @@ fn main() {
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
         "" | "--try" => run(first == "--try"),
+        // Started twice, by the task and by the list. Whoever switched it off in Task Manager means both.
+        install::AT_START => {
+            if install::autostart() && !guard::running() {
+                taskbar::wait(Duration::from_secs(60));
+                run(false);
+            }
+        }
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -92,6 +99,9 @@ fn main() {
 fn run(trial: bool) {
     let since = Instant::now();
     while !guard::alone() {
+        if std::env::args().nth(1).is_some_and(|a| a == install::AT_START) {
+            return;
+        }
         // One that is about to end no longer answers. Then this one takes its place.
         if win::call(win::Call::Show).is_some() || since.elapsed() > Duration::from_secs(5) {
             return;

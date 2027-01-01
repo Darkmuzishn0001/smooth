@@ -241,6 +241,13 @@ fn solid(h: HWND) {
 /// if there is a note of another one.
 static RETURNED: AtomicBool = AtomicBool::new(true);
 
+/// Until Explorer has made its taskbar, but not for longer than that.
+pub fn wait(time: Duration) {
+    let since = Instant::now();
+    while explorer_bars().is_empty() && since.elapsed() < time {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
 pub fn hidden() -> bool {
     note().exists()
 }

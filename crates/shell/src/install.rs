@@ -44,18 +44,65 @@ pub fn autostart() -> bool {
 /// The copy that was to start with Windows is gone or lies elsewhere now: then it is this one. Another copy that is
 /// still there was chosen, and stays.
 pub fn mend_autostart() {
-    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| !starts(&e)) {
-        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()));
+    let Some(e) = util::reg_text(HKEY_CURRENT_USER, RUN, APP) else { return };
+    let to = if starts(&e) { smooth_core::removal::split(&e, |p| Path::new(p).is_file()).0.into() } else { exe() };
+    // An entry from before there was a task has no option yet.
+    if !starts(&e) || !e.ends_with(AT_START) {
+        util::thread("autostart", move || drop(start_with_windows(&to)));
     }
 }
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
+        start_with_windows(&exe())
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
+        let _ = tasks(&["/delete", "/f", "/tn", &task()]);
         Ok(())
     }
+}
+
+/// How this program is started when somebody signs in.
+pub const AT_START: &str = "--startup";
+
+/// Windows starts the programs in its list one after the other, and may wait half a minute for each. So a task does it at once, and
+/// the entry in the list is there for Task Manager, and for where tasks are not allowed.
+fn start_with_windows(exe: &Path) -> Done {
+    util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\" {AT_START}", exe.display()))?;
+    let file = std::env::temp_dir().join(format!("smooth-task-{}.xml", std::process::id()));
+    let text: Vec<u8> = std::iter::once(0xfeff).chain(about_task(&user(), &exe.to_string_lossy()).encode_utf16()).flat_map(u16::to_le_bytes).collect();
+    if std::fs::write(&file, text).is_ok() && !tasks(&["/create", "/f", "/tn", &task(), "/xml", &file.to_string_lossy()]) {
+        eprintln!("no task for the start");
+    }
+    let _ = std::fs::remove_file(file);
+    Ok(())
+}
+fn user() -> String {
+    let var = |k| std::env::var(k).unwrap_or_default();
+    format!(r"{}\{}", var("USERDOMAIN"), var("USERNAME"))
+}
+/// Everybody on this computer has their own.
+fn task() -> String {
+    format!("{APP} {}", std::env::var("USERNAME").unwrap_or_default())
+}
+fn tasks(args: &[&str]) -> bool {
+    let mut c = Command::new(util::system("schtasks.exe"));
+    c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0);
+    c.status().is_ok_and(|s| s.success())
+}
+/// As soon as this user signs in, with the priority of an ordinary program, also on battery and for as long as it likes.
+fn about_task(user: &str, exe: &str) -> String {
+    let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let (user, exe) = (safe(user), safe(exe));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+<Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>false</AllowHardTerminate><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>
+<Actions Context="Author"><Exec><Command>"{exe}"</Command><Arguments>{AT_START}</Arguments></Exec></Actions>
+</Task>"#
+    )
 }
 
 fn folder(var: &str, rest: &str) -> PathBuf {
@@ -144,7 +191,7 @@ pub fn install() -> Done {
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
-            util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\""))?;
+            start_with_windows(&to)?;
         }
         let spawn = |flags: u32| Command::new(&to).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(flags).spawn();
         let base = CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0;
@@ -362,9 +409,14 @@ pub fn claude_line() {
 
 #[cfg(test)]
 mod tests {
-    use super::{copy, starts};
+    use super::{about_task, copy, starts};
     use std::path::Path;
 
+    #[test]
+    fn a_task_takes_every_name() {
+        let t = about_task(r"PC\A & B", r"C:\a&b\smooth.exe");
+        assert!(t.contains(r"<UserId>PC\A &amp; B</UserId>") && t.contains(r#"<Command>"C:\a&amp;b\smooth.exe"</Command>"#));
+    }
     #[test]
     fn notices_that_the_copy_to_start_is_gone() {
         let here = std::env::current_exe().unwrap().display().to_string();
