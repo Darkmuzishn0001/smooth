@@ -977,3 +977,5 @@ Use your phone as a webcam = फ़ोन को वेबकैम बनाए
 Smooth asks before the camera turns on. Windows asks once to let it in = कैमरा चालू करने से पहले Smooth पूछता है। Windows एक बार पूछता है
 Landscape = आड़ा
 Portrait = खड़ा
+Sound of your phone = आपके फ़ोन की आवाज़
+Tries the other one if that fails. The camera and copying need Wi-Fi = विफल होने पर दूसरा आज़माता है। कैमरा और कॉपी को Wi-Fi चाहिए

@@ -486,7 +486,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key", "general.search_key", "switcher.same_app"],
         Page::Ai => &["ai.t3", "ai.claude", "ai.codex", "ai.ask_claude", "ai.ask_codex", "ai.orca", "ai.number", "ai.both", "ai.count", "ai.detail", "ai.grouped", "ai.warn"],
         Page::Feeds => &["weather.units", "weather.air"],
-        Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.phone", "feeds.phone_shots", "feeds.phone_camera", "feeds.forget_days", "feeds.remember"],
+        Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.phone", "feeds.phone_shots", "feeds.phone_camera", "feeds.phone_sound", "feeds.forget_days", "feeds.remember"],
         Page::About => &["general.updates"],
     }
 }
@@ -1375,6 +1375,13 @@ fn privacy(l: &mut List) {
     }
     if crate::install::has_camera() || cfg.feeds.phone_camera {
         l.toggle(tr("Use your phone as a webcam"), tr("Smooth asks before the camera turns on. Windows asks once to let it in"), cfg.feeds.phone_camera, |c| c.feeds.phone_camera ^= true);
+    }
+    if smooth_platform::phone::wifi::ready() {
+        l.pick(
+            tr("Sound of your phone"),
+            tr("Tries the other one if that fails. The camera and copying need Wi-Fi"),
+            picks!(cfg.feeds.phone_sound, feeds.phone_sound; "Wi-Fi" => PhoneSound::Wifi, "Bluetooth" => PhoneSound::Bluetooth),
+        );
     }
     // Things can also be dragged there while copying is not remembered.
     l.pick(tr("Forget copied things after"), tr("What you keep stays"), picks!(cfg.feeds.forget_days, feeds.forget_days; tr("Never") => 0, tr("1 day") => 1, tr("1 week") => 7, tr("1 month") => 30));

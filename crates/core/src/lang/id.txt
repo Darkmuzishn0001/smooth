@@ -980,3 +980,5 @@ Use your phone as a webcam = Gunakan ponsel sebagai webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth bertanya sebelum kamera menyala. Windows bertanya sekali
 Landscape = Lanskap
 Portrait = Potret
+Sound of your phone = Suara ponsel
+Tries the other one if that fails. The camera and copying need Wi-Fi = Jika gagal, coba yang lain. Kamera dan penyalinan perlu Wi-Fi

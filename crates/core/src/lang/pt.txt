@@ -981,3 +981,5 @@ Use your phone as a webcam = Usar o celular como webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = O Smooth pergunta antes de ligar a câmera. O Windows pergunta uma vez
 Landscape = Paisagem
 Portrait = Retrato
+Sound of your phone = Som do celular
+Tries the other one if that fails. The camera and copying need Wi-Fi = Se falhar, tenta a outra. A câmera e a cópia precisam de Wi-Fi

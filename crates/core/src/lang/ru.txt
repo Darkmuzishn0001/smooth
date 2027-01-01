@@ -978,3 +978,5 @@ Use your phone as a webcam = Телефон как веб-камера
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth спросит, прежде чем включить камеру. Windows спросит один раз
 Landscape = Горизонтально
 Portrait = Вертикально
+Sound of your phone = Звук телефона
+Tries the other one if that fails. The camera and copying need Wi-Fi = Если не выйдет, пробует другое. Камере и копированию нужен Wi-Fi

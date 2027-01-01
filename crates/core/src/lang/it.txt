@@ -976,3 +976,5 @@ Use your phone as a webcam = Usa il telefono come webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth chiede prima di accendere la fotocamera. Windows chiede una volta
 Landscape = Orizzontale
 Portrait = Verticale
+Sound of your phone = Audio del telefono
+Tries the other one if that fails. The camera and copying need Wi-Fi = Se non riesce, prova l'altra. Fotocamera e copia richiedono il Wi-Fi

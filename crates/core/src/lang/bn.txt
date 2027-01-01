@@ -980,3 +980,5 @@ Use your phone as a webcam = ফোনকে ওয়েবক্যাম হ�
 Smooth asks before the camera turns on. Windows asks once to let it in = ক্যামেরা চালুর আগে Smooth জিজ্ঞাসা করে। Windows একবার জিজ্ঞাসা করে
 Landscape = আড়াআড়ি
 Portrait = খাড়া
+Sound of your phone = আপনার ফোনের শব্দ
+Tries the other one if that fails. The camera and copying need Wi-Fi = ব্যর্থ হলে অন্যটি চেষ্টা করে। ক্যামেরা ও কপির জন্য Wi-Fi লাগে

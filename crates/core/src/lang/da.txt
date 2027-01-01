@@ -981,3 +981,5 @@ Use your phone as a webcam = Brug telefonen som webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth spørger, før kameraet tændes. Windows spørger én gang
 Landscape = Liggende
 Portrait = Stående
+Sound of your phone = Lyd fra telefonen
+Tries the other one if that fails. The camera and copying need Wi-Fi = Prøver den anden, hvis det fejler. Kamera og kopiering kræver Wi-Fi

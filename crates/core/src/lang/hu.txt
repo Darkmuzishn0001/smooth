@@ -978,3 +978,5 @@ Use your phone as a webcam = A telefon webkameraként
 Smooth asks before the camera turns on. Windows asks once to let it in = A Smooth kérdez, mielőtt a kamera bekapcsol. A Windows egyszer kérdez
 Landscape = Fekvő
 Portrait = Álló
+Sound of your phone = A telefon hangja
+Tries the other one if that fails. The camera and copying need Wi-Fi = Ha nem megy, a másikat próbálja. A kamerához és másoláshoz Wi-Fi kell

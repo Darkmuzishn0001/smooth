@@ -12,6 +12,7 @@ use crate::views::{clips, topic};
 use crate::win;
 use smooth_compose::Bitmap;
 use smooth_core::config::Island;
+use smooth_core::config::PhoneSound;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
@@ -19,7 +20,7 @@ use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_platform::image::Pixels;
 use smooth_platform::phone::camera::{self, Camera};
-use smooth_platform::phone::{files, media, wifi};
+use smooth_platform::phone::{self, files, media, wifi, Phone};
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -104,6 +105,14 @@ impl App {
         } else {
             files::unwatch();
         }
+    }
+    /// The sound of the phone, over what is wanted first for that.
+    pub fn play_phone(&mut self, on: bool) {
+        self.st.phone = if on { Phone::Connecting } else { Phone::Off };
+        let post = self.link.post(Msg::Phone);
+        let bluetooth_first = self.st.cfg.feeds.phone_sound == PhoneSound::Bluetooth;
+        util::thread("phone", move || if on { phone::play(post, bluetooth_first) } else { phone::stop() });
+        self.dirty |= topic::POWER;
     }
     /// The camera of the phone was switched on or off in the settings.
     pub fn switch_camera(&self) {

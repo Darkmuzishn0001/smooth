@@ -1,4 +1,4 @@
-//! The sound of a phone on this computer: over Wi-Fi if it can be, and otherwise as over a Bluetooth speaker. That one Windows
+//! The sound of a phone on this computer: over Wi-Fi, or as over a Bluetooth speaker. That one Windows
 //! plays on the output that is in use, for as long as somebody holds on to the connection.
 pub mod camera;
 pub mod files;
@@ -48,25 +48,42 @@ pub fn stop() {
     swap(None, None);
 }
 
-/// Connect to the first paired phone that answers. It takes a few seconds, and over Wi-Fi as long as it plays. `post` also tells
-/// when it leaves later on.
-pub fn play(post: Post<Phone>) {
+/// Connect to the phone over Wi-Fi or over Bluetooth, whichever is to be first, and if that fails over the other one. It takes a
+/// few seconds, and over Wi-Fi as long as it plays. `post` also tells when it leaves later on.
+pub fn play(post: Post<Phone>, bluetooth_first: bool) {
     let Some(turn) = swap(None, None) else { return };
+    let mut end = Phone::Missing;
+    if bluetooth_first {
+        end = by_bluetooth(turn, &post);
+        // What has been given up in the meantime has nothing more to say.
+        if !wanted(turn) {
+            return;
+        }
+        if end == Phone::On {
+            return post(end);
+        }
+    }
     match wifi::play(&|| wanted(turn), &|on| post(if on { Phone::On } else { Phone::Connecting })) {
         wifi::End::Never => {}
         wifi::End::Lost => return post(Phone::Failed),
         wifi::End::Done => return,
     }
+    if !bluetooth_first {
+        end = by_bluetooth(turn, &post);
+    }
+    if wanted(turn) {
+        post(end);
+    }
+}
+/// The first paired phone that answers.
+fn by_bluetooth(turn: u32, post: &Post<Phone>) -> Phone {
     let phones = || DeviceInformation::FindAllAsyncAqsFilter(&Connection::GetDeviceSelector()?)?.join();
     let phones: Vec<_> = phones().map_or(vec![], |all| all.into_iter().collect());
-    let answers = phones.iter().any(|p| p.Id().and_then(|id| open(&id, turn, &post)).unwrap_or(false));
-    // What has been given up in the meantime has nothing more to say.
-    if wanted(turn) {
-        post(match answers {
-            true => Phone::On,
-            false if phones.is_empty() => Phone::Missing,
-            false => Phone::Failed,
-        });
+    let answers = phones.iter().any(|p| p.Id().and_then(|id| open(&id, turn, post)).unwrap_or(false));
+    match answers {
+        true => Phone::On,
+        false if phones.is_empty() => Phone::Missing,
+        false => Phone::Failed,
     }
 }
 fn wanted(turn: u32) -> bool {

@@ -982,3 +982,5 @@ Use your phone as a webcam = Dùng điện thoại làm webcam
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth hỏi trước khi bật camera. Windows hỏi một lần
 Landscape = Ngang
 Portrait = Dọc
+Sound of your phone = Âm thanh điện thoại
+Tries the other one if that fails. The camera and copying need Wi-Fi = Nếu lỗi sẽ thử cách kia. Camera và sao chép cần Wi-Fi

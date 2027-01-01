@@ -746,6 +746,8 @@ mod tests {
         let easel = crate::ui::tests::Easel::new();
         let mut st = crate::ui::tests::state();
         st.day = st.today();
+        // Not the real time: what is over cannot be joined.
+        st.now = st.day.at(900);
         st.own = vec![smooth_core::store::OwnEvent { title: "Lunch".into(), start: st.day.at(780) }];
         let start = st.day.at(1020);
         st.events = vec![smooth_core::ics::Event { title: "Call".into(), start, end: start + 1800, link: Some("https://meet.google.com/a".into()), ..Default::default() }];

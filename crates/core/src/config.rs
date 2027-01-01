@@ -130,6 +130,10 @@ choice!(
     Percentage { Always, Low, Never }
 );
 choice!(
+    /// What the sound of the phone comes over. The other one is tried if that fails.
+    PhoneSound { Wifi, Bluetooth }
+);
+choice!(
     /// The date on the bar: `Thu 14`, the short one of Windows, or that one with the day of the week in front.
     DateShows { Day, Windows, Full, Off }
 );
@@ -1082,6 +1086,7 @@ pub struct Feeds {
     pub phone: bool,
     /// New screenshots of the phone come here too, while `phone` is on.
     pub phone_shots: bool,
+    pub phone_sound: PhoneSound,
     /// Its camera is a webcam of this computer.
     pub phone_camera: bool,
     /// Days after which it is forgotten, except for what is kept; 0 for never.
@@ -1348,7 +1353,18 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, phone: false, phone_shots: true, phone_camera: false, forget_days: 0, remember: Stash::OTHERS }
+        Self {
+            github: String::new(),
+            calendars: vec![],
+            clipboard: true,
+            skip_secrets: true,
+            phone: false,
+            phone_shots: true,
+            phone_sound: PhoneSound::Wifi,
+            phone_camera: false,
+            forget_days: 0,
+            remember: Stash::OTHERS,
+        }
     }
 }
 

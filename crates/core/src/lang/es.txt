@@ -984,3 +984,5 @@ Use your phone as a webcam = Usar el móvil como cámara web
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth pregunta antes de encender la cámara. Windows pregunta una vez
 Landscape = Horizontal
 Portrait = Vertical
+Sound of your phone = Sonido del móvil
+Tries the other one if that fails. The camera and copying need Wi-Fi = Si falla, prueba la otra. La cámara y copiar necesitan Wi-Fi

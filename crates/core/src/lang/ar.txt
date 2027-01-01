@@ -986,3 +986,5 @@ Use your phone as a webcam = استخدام الهاتف ككاميرا ويب
 Smooth asks before the camera turns on. Windows asks once to let it in = يسأل Smooth قبل تشغيل الكاميرا. ويسأل Windows مرة واحدة للسماح بها
 Landscape = أفقي
 Portrait = عمودي
+Sound of your phone = صوت هاتفك
+Tries the other one if that fails. The camera and copying need Wi-Fi = إذا فشل يُجرَّب الآخر. تحتاج الكاميرا والنسخ إلى Wi-Fi

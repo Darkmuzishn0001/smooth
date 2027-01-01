@@ -3673,6 +3673,9 @@ impl App {
         if (was.feeds.phone, was.feeds.phone_shots, was.feeds.clipboard) != (now.feeds.phone, now.feeds.phone_shots, now.feeds.clipboard) {
             self.share_clipboard();
         }
+        if was.feeds.phone_sound != now.feeds.phone_sound && self.st.phone != Phone::Off {
+            self.play_phone(true);
+        }
         if was.feeds.phone_camera != now.feeds.phone_camera {
             self.switch_camera();
         }

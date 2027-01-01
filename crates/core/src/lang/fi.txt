@@ -982,3 +982,5 @@ Use your phone as a webcam = Käytä puhelinta verkkokamerana
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth kysyy ennen kameran käynnistystä. Windows kysyy kerran
 Landscape = Vaaka
 Portrait = Pysty
+Sound of your phone = Puhelimen ääni
+Tries the other one if that fails. The camera and copying need Wi-Fi = Jos ei onnistu, kokeilee toista. Kamera ja kopiointi vaativat Wi-Fin

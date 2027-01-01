@@ -986,3 +986,5 @@ Use your phone as a webcam = استفاده از تلفن به‌عنوان وب
 Smooth asks before the camera turns on. Windows asks once to let it in = Smooth پیش از روشن شدن دوربین می‌پرسد. Windows یک بار می‌پرسد
 Landscape = افقی
 Portrait = عمودی
+Sound of your phone = صدای تلفن
+Tries the other one if that fails. The camera and copying need Wi-Fi = اگر نشد، دیگری امتحان می‌شود. دوربین و کپی به Wi-Fi نیاز دارند

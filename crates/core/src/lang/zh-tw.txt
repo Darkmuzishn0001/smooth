@@ -980,3 +980,5 @@ Use your phone as a webcam = 將手機當作網路攝影機
 Smooth asks before the camera turns on. Windows asks once to let it in = 開啟相機前 Smooth 會詢問。Windows 只詢問一次
 Landscape = 橫向
 Portrait = 直向
+Sound of your phone = 手機的聲音
+Tries the other one if that fails. The camera and copying need Wi-Fi = 失敗時嘗試另一種。相機和複製需要 Wi-Fi
