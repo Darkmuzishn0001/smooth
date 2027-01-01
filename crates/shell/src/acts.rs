@@ -377,6 +377,7 @@ impl App {
             }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
+            Act::StashSend(id) => self.give_phone(id),
             Act::Words(path) => {
                 self.close(true);
                 jobs::words(&self.link, path);

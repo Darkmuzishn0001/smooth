@@ -32,7 +32,7 @@ fn adb(args: &[&str]) -> Result<()> {
 }
 
 /// Ask `adb`, which runs in the background and listens on this computer only. The last of `services` goes on in what is returned.
-fn ask(services: &[&str]) -> Result<TcpStream> {
+pub(super) fn ask(services: &[&str]) -> Result<TcpStream> {
     let mut s = TcpStream::connect_timeout(&SocketAddrV4::new(Ipv4Addr::LOCALHOST, 5037).into(), Duration::from_secs(2))?;
     s.set_nodelay(true)?;
     s.set_read_timeout(Some(Duration::from_secs(8)))?;
@@ -44,12 +44,12 @@ fn ask(services: &[&str]) -> Result<TcpStream> {
     }
     Ok(s)
 }
-fn take<const N: usize>(s: &mut impl Read) -> Result<[u8; N]> {
+pub(super) fn take<const N: usize>(s: &mut impl Read) -> Result<[u8; N]> {
     let mut b = [0; N];
     s.read_exact(&mut b)?;
     Ok(b)
 }
-fn take_all(s: &mut impl Read, n: usize) -> Result<Vec<u8>> {
+pub(super) fn take_all(s: &mut impl Read, n: usize) -> Result<Vec<u8>> {
     let mut b = vec![0; n];
     s.read_exact(&mut b)?;
     Ok(b)
@@ -73,7 +73,7 @@ fn devices() -> Result<TcpStream> {
     })
 }
 /// The phone that is there, or comes within `patience`.
-fn phone(patience: Duration) -> Result<String> {
+pub(super) fn phone(patience: Duration) -> Result<String> {
     let (mut s, until) = (devices()?, Instant::now() + patience);
     loop {
         if let Some(p) = first(&answer(&mut s)?) {
@@ -87,6 +87,11 @@ fn phone(patience: Duration) -> Result<String> {
     }
 }
 
+/// The service that hands the next one to this phone.
+pub(super) fn to(phone: &str) -> String {
+    format!("host:transport:{phone}")
+}
+
 /// What runs on the phone, which ends with this.
 struct Session {
     line: TcpStream,
@@ -96,7 +101,7 @@ fn session(phone: &str, wish: &str) -> Result<Session> {
     adb(&["-s", phone, "push", &tool("scrcpy-server").to_string_lossy(), ON_PHONE])?;
     // So that two at the same time do not meet.
     let name = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u32 & 0x7fff_ffff);
-    let to = format!("host:transport:{phone}");
+    let to = to(phone);
     let run = format!(
         "shell:CLASSPATH={ON_PHONE} app_process / com.genymobile.scrcpy.Server {VERSION} scid={name:08x} log_level=error tunnel_forward=true video=false cleanup=false power_on=false send_device_meta=false {wish}"
     );
@@ -245,94 +250,106 @@ pub fn play(wanted: &dyn Fn() -> bool, tell: &dyn Fn(bool)) -> End {
     End::Done
 }
 
-/// The line on which copied text goes back and forth.
-struct Board {
-    /// Whoever has an older number is no longer wanted.
-    turn: u32,
-    /// What is being listened to, to be cut when it is no longer wanted.
-    ear: Option<TcpStream>,
-    /// Whether text can be sent on it.
-    open: bool,
-    /// What both have, so that it does not go round in circles.
-    both: String,
+/// Something that listens to the phone for as long as it is wanted.
+pub(super) struct Line(Mutex<(u32, Option<TcpStream>)>);
+impl Line {
+    pub const fn new() -> Line {
+        Line(Mutex::new((0, None)))
+    }
+    /// The number of the last wish, and what is being listened to. Whoever has an older number is no longer wanted.
+    fn get(&self) -> MutexGuard<'_, (u32, Option<TcpStream>)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    pub fn wanted(&self, turn: u32) -> bool {
+        self.get().0 == turn
+    }
+    pub fn cut(&self) -> u32 {
+        let mut l = self.get();
+        l.0 += 1;
+        if let Some(s) = l.1.take() {
+            let _ = s.shutdown(Shutdown::Both);
+        }
+        l.0
+    }
+    /// Keep hold of a stream, if it is still wanted. It may say nothing for days.
+    pub fn hold(&self, turn: u32, s: &TcpStream) -> Result<()> {
+        s.set_read_timeout(None)?;
+        let ear = s.try_clone()?;
+        let mut l = self.get();
+        if l.0 != turn {
+            return Err(ErrorKind::Interrupted.into());
+        }
+        l.1 = Some(ear);
+        Ok(())
+    }
+    /// Until there is a phone.
+    pub fn wait(&self, turn: u32) -> Result<String> {
+        let mut all = devices()?;
+        self.hold(turn, &all)?;
+        loop {
+            if let Some(p) = first(&answer(&mut all)?) {
+                return Ok(p);
+            }
+        }
+    }
+    /// Listen, and begin again whenever that ends.
+    pub fn keep(&'static self, name: &str, listen: impl Fn(u32) -> Result<()> + Send + 'static) {
+        let turn = self.cut();
+        if !ready() {
+            return;
+        }
+        thread(name, move || {
+            let mut pause = 2;
+            while self.wanted(turn) {
+                let began = Instant::now();
+                let _ = listen(turn);
+                if !self.wanted(turn) {
+                    break;
+                }
+                // A phone that will not have it is asked less and less often.
+                pause = if began.elapsed() > Duration::from_secs(10) { 2 } else { (pause * 2).min(300) };
+                std::thread::sleep(Duration::from_secs(pause));
+            }
+        });
+    }
 }
-static BOARD: Mutex<Board> = Mutex::new(Board { turn: 0, ear: None, open: false, both: String::new() });
-fn board() -> MutexGuard<'static, Board> {
-    BOARD.lock().unwrap_or_else(PoisonError::into_inner)
+
+/// Copied text goes back and forth on it.
+static BOARD: Line = Line::new();
+/// What both have, so that it does not go round in circles. `None` while nothing can be sent.
+static BOTH: Mutex<Option<String>> = Mutex::new(None);
+fn both() -> MutexGuard<'static, Option<String>> {
+    BOTH.lock().unwrap_or_else(PoisonError::into_inner)
 }
 /// More than this the phone does not take.
 const LONGEST: usize = (1 << 18) - 64;
 
 /// From now on `post` gets what is copied on the phone, and [`send`] gives it what is copied here.
 pub fn share(post: Post<String>) {
-    let turn = unshare();
-    if !ready() {
-        return;
-    }
-    thread("phone clipboard", move || {
-        let mut pause = 2;
-        while board().turn == turn {
-            let began = Instant::now();
-            let _ = listen(turn, &post);
-            if board().turn != turn {
-                break;
-            }
-            // A phone that will not have it is asked less and less often.
-            pause = if began.elapsed() > Duration::from_secs(60) { 2 } else { (pause * 2).min(300) };
-            std::thread::sleep(Duration::from_secs(pause));
+    *both() = None;
+    BOARD.keep("phone clipboard", move |turn| {
+        let heard = listen(turn, &post);
+        if BOARD.wanted(turn) {
+            *both() = None;
         }
+        heard
     });
 }
-pub fn unshare() -> u32 {
-    let mut b = board();
-    b.turn += 1;
-    b.open = false;
-    b.both.clear();
-    if let Some(s) = b.ear.take() {
-        let _ = s.shutdown(Shutdown::Both);
-    }
-    b.turn
-}
-/// Keep hold of a stream, if it is still wanted. It may say nothing for days.
-fn hold(turn: u32, s: &TcpStream, open: bool) -> Result<()> {
-    s.set_read_timeout(None)?;
-    let ear = s.try_clone()?;
-    let mut b = board();
-    if b.turn != turn {
-        return Err(ErrorKind::Interrupted.into());
-    }
-    (b.ear, b.open) = (Some(ear), open);
-    Ok(())
+pub fn unshare() {
+    BOARD.cut();
+    *both() = None;
 }
 fn listen(turn: u32, post: &Post<String>) -> Result<()> {
-    let mut all = devices()?;
-    hold(turn, &all, false)?;
-    let phone = loop {
-        if let Some(p) = first(&answer(&mut all)?) {
-            break p;
-        }
-    };
+    let phone = BOARD.wait(turn)?;
     let mut s = session(&phone, "audio=false control=true clipboard_autosync=true")?;
-    hold(turn, &s.line, true)?;
-    let heard = loop {
-        match copied(&mut s.line) {
-            Ok(Some(t)) => {
-                let mut b = board();
-                if b.turn == turn && !t.is_empty() && b.both != t {
-                    b.both.clone_from(&t);
-                    drop(b);
-                    post(t);
-                }
-            }
-            Ok(None) => {}
-            Err(e) => break Err(e),
+    BOARD.hold(turn, &s.line)?;
+    *both() = Some(String::new());
+    loop {
+        let Some(t) = copied(&mut s.line)?.filter(|t| !t.is_empty()) else { continue };
+        if BOARD.wanted(turn) && both().replace(t.clone()).as_ref() != Some(&t) {
+            post(t);
         }
-    };
-    let mut b = board();
-    if b.turn == turn {
-        (b.ear, b.open) = (None, false);
     }
-    heard
 }
 /// The next message of the phone, if it is about copied text.
 fn copied(s: &mut impl Read) -> Result<Option<String>> {
@@ -360,12 +377,12 @@ fn message(t: &str) -> Vec<u8> {
 }
 /// Something was copied here. Nothing happens without a phone.
 pub fn send(t: &str) {
-    let mut b = board();
-    if !b.open || t.is_empty() || t.len() > LONGEST || b.both == t {
+    let mut b = both();
+    if t.is_empty() || t.len() > LONGEST || b.as_deref().is_none_or(|b| b == t) {
         return;
     }
-    let Some(mut s) = b.ear.as_ref().and_then(|s| s.try_clone().ok()) else { return };
-    b.both = t.into();
+    let Some(mut s) = BOARD.get().1.as_ref().and_then(|s| s.try_clone().ok()) else { return };
+    *b = Some(t.into());
     drop(b);
     let m = message(t);
     thread("to the phone", move || {
@@ -403,12 +420,12 @@ mod tests {
         assert!(ready());
         share(std::sync::Arc::new(|_| {}));
         let began = Instant::now();
-        while !board().open && began.elapsed() < Duration::from_secs(10) {
+        while both().is_none() && began.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(20));
         }
         println!("open after {:?}", began.elapsed());
         std::thread::sleep(Duration::from_secs(3));
-        assert!(board().open);
+        assert!(both().is_some());
         unshare();
     }
     /// Opens the output and plays what the phone plays, for a few seconds.

@@ -1929,6 +1929,9 @@ impl App {
                 }
             }
             Msg::PhoneCopied(t) => self.phone_copied(t),
+            Msg::PhoneShot(c) => self.phone_shot(c),
+            Msg::Given(name, true) => self.say(tr("Sent to your phone"), &name),
+            Msg::Given(_, false) => self.say(tr("That did not work"), tr("Could not connect")),
             Msg::Towns(_, v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -3658,7 +3661,7 @@ impl App {
         if was.weather.air != now.weather.air {
             self.later(Tick::Weather, 0);
         }
-        if was.feeds.phone != now.feeds.phone {
+        if (was.feeds.phone, was.feeds.phone_shots, was.feeds.clipboard) != (now.feeds.phone, now.feeds.phone_shots, now.feeds.clipboard) {
             self.share_clipboard();
         }
         if was.feeds.calendars != now.feeds.calendars {

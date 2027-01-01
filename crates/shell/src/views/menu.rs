@@ -367,6 +367,9 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 }
                 _ => {}
             }
+            if st.cfg.feeds.phone && matches!(x.kind, StashKind::Image(_) | StashKind::Files(_)) {
+                v.push(i(g::PHONE, tr("Send to phone"), Act::StashSend(*id)));
+            }
             if v.last().is_some_and(|l| l.is_some()) {
                 v.push(None);
             }

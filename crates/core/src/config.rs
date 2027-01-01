@@ -1068,6 +1068,8 @@ pub struct Feeds {
     pub skip_secrets: bool,
     /// What is copied here can be pasted on the phone, and the other way round.
     pub phone: bool,
+    /// New screenshots of the phone come here too, while `phone` is on.
+    pub phone_shots: bool,
     /// Days after which it is forgotten, except for what is kept; 0 for never.
     pub forget_days: u32,
     /// How many texts and files are remembered; pictures are fewer, see `Stash::pictures`.
@@ -1332,7 +1334,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, phone: false, forget_days: 0, remember: Stash::OTHERS }
+        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, phone: false, phone_shots: true, forget_days: 0, remember: Stash::OTHERS }
     }
 }
 

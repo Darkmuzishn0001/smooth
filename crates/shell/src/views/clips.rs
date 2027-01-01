@@ -288,7 +288,10 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     ui.card(a);
     let mut a = a.inset(12.0, 12.0);
     let mut row = a.cut_bottom(36.0);
-    let mut more = vec![(g::COPY, tr("Only copy"), Act::StashCopy(i.id))];
+    let sends = st.cfg.feeds.phone && matches!(i.kind, StashKind::Image(_) | StashKind::Files(_));
+    // Next to the list there is not room for all of them, and the chosen row has this one too.
+    let copies = st.peek || !sends;
+    let mut more: Vec<_> = copies.then(|| (g::COPY, tr("Only copy"), Act::StashCopy(i.id))).into_iter().collect();
     match &i.kind {
         StashKind::Image(p) => {
             more.extend((st.reads == Some(true)).then(|| (g::TEXT, tr("Copy the text in it"), Act::Words(p.clone()))));
@@ -300,6 +303,9 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
             more.extend(i.link().filter(|_| !st.peek).map(|_| (g::QR, tr("QR code"), Act::Peek)));
         }
         StashKind::Code { .. } => {}
+    }
+    if sends {
+        more.push((g::PHONE, tr("Send to phone"), Act::StashSend(i.id)));
     }
     more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Keep"), Act::StashPin(i.id)) });
     more.push((g::DELETE, tr("Delete"), Act::StashDelete(i.id)));

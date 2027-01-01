@@ -2,7 +2,7 @@
 //! a screenshot in the pill.
 use crate::app::{file, App, Tick};
 use crate::icons::BIG;
-use crate::jobs::{Copied, Msg};
+use crate::jobs::{self, Copied, Msg};
 use crate::overlay::Slot;
 use crate::state::*;
 use crate::surface::Place;
@@ -18,7 +18,7 @@ use smooth_core::rect;
 use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_platform::image::Pixels;
-use smooth_platform::phone::wifi;
+use smooth_platform::phone::{files, wifi};
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -89,11 +89,39 @@ impl App {
     }
     /// Give the phone what is copied here, and take what is copied there, or no longer.
     pub fn share_clipboard(&self) {
-        if !self.st.cfg.feeds.phone || self.run.hands_off {
+        let f = &self.st.cfg.feeds;
+        let on = f.phone && !self.run.hands_off;
+        if on {
+            wifi::share(self.link.post(Msg::PhoneCopied));
+        } else {
             wifi::unshare();
-            return;
         }
-        wifi::share(self.link.post(Msg::PhoneCopied));
+        if on && f.phone_shots && f.clipboard {
+            jobs::phone_shots(&self.link);
+        } else {
+            files::unwatch();
+        }
+    }
+    pub fn phone_shot(&mut self, c: Copied) {
+        if self.st.cfg.feeds.clipboard {
+            self.keep_as(c.kind, c.picture);
+            self.say(tr("Screenshot from your phone"), "");
+        }
+    }
+    /// Put the picture or the files of an item on the phone.
+    pub fn give_phone(&mut self, id: u64) {
+        let Some(i) = self.st.stash.get(id) else { return };
+        let (name, files) = match &i.kind {
+            StashKind::Image(p) => (crate::views::clips::title(i), vec![p.clone()]),
+            StashKind::Files(f) => (crate::views::clips::title(i), f.iter().filter(|f| std::path::Path::new(f).exists()).cloned().collect()),
+            _ => return,
+        };
+        self.close(true);
+        if files.is_empty() {
+            return self.say(tr("It is no longer there"), tr("The file was moved or deleted"));
+        }
+        self.say(tr("Sending to your phone"), &name);
+        jobs::give_phone(&self.link, name, files);
     }
     /// The same text can now be pasted on the phone.
     pub fn to_phone(&self, t: &str) {

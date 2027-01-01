@@ -113,6 +113,10 @@ pub enum Msg {
     Phone(smooth_platform::phone::Phone),
     /// This was copied on the phone.
     PhoneCopied(String),
+    /// This picture was taken of its screen.
+    PhoneShot(Copied),
+    /// Files were sent there: what they are called, and whether they arrived.
+    Given(String, bool),
     Events(u64, Vec<Event>),
     Github(u64, Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
@@ -252,6 +256,23 @@ pub fn bring(link: &Link, pictures: Vec<Vec<u8>>, text: Option<String>) {
         };
         link.send(Msg::Brought(pictures.iter().filter_map(one).collect(), text));
     });
+}
+/// Keep new screenshots of the phone.
+pub fn phone_shots(link: &Link) {
+    let link = link.clone();
+    os::phone::files::watch(Arc::new(move |b: Vec<u8>| {
+        let Ok(p) = os::image::decode(&b, 0) else { return };
+        let png = b.starts_with(b"\x89PNG").then_some(&b[..]);
+        if let Some(c) = keep_picture(&p, png, true) {
+            // On the list only, without a card for each.
+            link.send(Msg::PhoneShot(Copied { small: None, ..c }));
+        }
+    }));
+}
+/// Put files on the phone.
+pub fn give_phone(link: &Link, name: String, files: Vec<String>) {
+    let link = link.clone();
+    thread("to the phone", move || link.send(Msg::Given(name, os::phone::files::give(&files).is_ok())));
 }
 /// The longer side of a picture that is looked at closely.
 pub const BIG: u32 = 720;

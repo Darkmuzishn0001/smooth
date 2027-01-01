@@ -315,6 +315,8 @@ pub enum Act {
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
+    /// Put the picture or the files on the phone.
+    StashSend(u64),
     StashPin(u64),
     StashDelete(u64),
     StashClear,
