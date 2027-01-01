@@ -35,6 +35,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Phone => (g::PHONE, tr("Your phone")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -242,6 +243,24 @@ impl List<'_, '_, '_> {
         if let Some(q) = self.row(title, sub, w) {
             self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, Kind::Normal, act).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
+        }
+    }
+    /// A row that only tells how things are.
+    fn says(&mut self, title: &str, sub: &str, how: &str) {
+        let w = self.ui.p.measure(how, 13.0, 600) + 4.0;
+        if let Some(q) = self.row(title, sub, w) {
+            let c = self.ui.c.dim;
+            self.ui.right(how, rect(q.right() - w, q.y, w, q.h), 13.0, 600, c);
+        }
+    }
+    /// A code for a phone to scan.
+    fn code(&mut self, text: &str) {
+        if self.find.is_some() {
+            return;
+        }
+        let r = self.a.cut_top(236.0);
+        if let Some(q) = smooth_core::qr::code(text).filter(|_| !self.dry) {
+            super::clips::squares(self.ui, &q, r.center(212.0, 212.0));
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
@@ -486,7 +505,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Keys => &["general.win_key", "general.alt_tab", "general.media_keys", "general.clips_key", "general.search_key", "switcher.same_app"],
         Page::Ai => &["ai.t3", "ai.claude", "ai.codex", "ai.ask_claude", "ai.ask_codex", "ai.orca", "ai.number", "ai.both", "ai.count", "ai.detail", "ai.grouped", "ai.warn"],
         Page::Feeds => &["weather.units", "weather.air"],
-        Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.phone", "feeds.phone_shots", "feeds.phone_camera", "feeds.phone_sound", "feeds.forget_days", "feeds.remember"],
+        Page::Phone => &["feeds.phone", "feeds.phone_shots", "feeds.phone_camera", "feeds.phone_sound"],
+        Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.forget_days", "feeds.remember"],
         Page::About => &["general.updates"],
     }
 }
@@ -522,6 +542,7 @@ fn page_rows(l: &mut List, p: Page) {
         Page::Keys => keys(l),
         Page::Ai => ai(l),
         Page::Feeds => feeds(l),
+        Page::Phone => phone(l),
         Page::Privacy => privacy(l),
         Page::About => about(l),
     }
@@ -1357,6 +1378,71 @@ fn feeds(l: &mut List) {
     l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
 }
 
+/// How a phone gets here, and what it does here.
+fn phone(l: &mut List) {
+    use link::Step::*;
+    use smooth_platform::phone::{link, wifi};
+    let st = l.ui.st;
+    let cfg = &st.cfg;
+    let (title, sub) = (tr("Connect a phone"), tr("Its sound, clipboard and camera on this PC, over Wi-Fi. Only for Android"));
+    let ready = wifi::ready();
+    match &st.step {
+        // What may be fetched is said only on the page itself.
+        _ if l.find.is_some() => l.button(title, sub, tr("Open"), Act::Open(What::Settings(Page::Phone))),
+        Unknown => l.says(title, sub, ""),
+        Bare => {
+            l.button(title, sub, tr("Download"), Act::Link(ToPhone::Tools));
+            l.note(&tr("Smooth downloads two free tools from github.com/Genymobile/scrcpy for this: adb and scrcpy ({} MB)").replace("{}", &link::MEGABYTES.to_string()));
+        }
+        Fetching(p) => l.says(title, sub, &percent((*p * 100.0).round())),
+        Alone => l.button(title, sub, tr("Show the code"), Act::Link(ToPhone::Pair)),
+        Pairing => l.says(title, sub, tr("Connecting…")),
+        Code(t) => {
+            l.button(title, sub, tr("Cancel"), Act::Link(ToPhone::Look));
+            l.note(tr("1. On the phone, open Settings and look for its build number. Tap that seven times, until it says that you are a developer"));
+            l.note(tr("2. In the Developer options, turn on Wireless debugging and open it. The phone and this PC need the same Wi-Fi"));
+            l.note(tr("3. Tap Pair device with QR code there, and scan this one. The camera app of the phone cannot do that"));
+            l.code(t);
+        }
+        Here(name, copies) => {
+            l.button(if name.is_empty() { tr("Your phone") } else { name }, tr("Connected"), tr("Pair again"), Act::Link(ToPhone::Pair));
+            if !copies {
+                l.button(tr("Copy in the window for sharing"), tr("What you share with it on the phone can be pasted here"), tr("Install"), Act::Link(ToPhone::App));
+            }
+        }
+        Installing => l.says(tr("Copy in the window for sharing"), tr("What you share with it on the phone can be pasted here"), tr("Installing…")),
+        Failed(why) => {
+            let why = match why {
+                link::Why::Offline => tr("Could not connect"),
+                link::Why::Wrong => tr("What arrived is not what was published"),
+                link::Why::Tools | link::Why::Refused => tr("That did not work"),
+            };
+            l.warn = true;
+            l.button(title, why, tr("Try again"), Act::Link(if ready { ToPhone::Look } else { ToPhone::Tools }));
+        }
+    }
+    // What a phone can do here is of no use before there is one.
+    if !(matches!(st.step, Here(..) | Installing) || cfg.feeds.phone || cfg.feeds.phone_camera || ready && l.find.is_some()) {
+        return;
+    }
+    if ready || cfg.feeds.phone {
+        l.toggle(tr("Share the clipboard with your phone"), tr("What you copy on the phone can be pasted here. Android needs wireless debugging for it"), cfg.feeds.phone, |c| c.feeds.phone ^= true);
+    }
+    if cfg.feeds.phone && cfg.feeds.clipboard {
+        l.toggle(tr("Bring screenshots from your phone"), tr("New ones wait in the clipboard list"), cfg.feeds.phone_shots, |c| c.feeds.phone_shots ^= true);
+    }
+    if crate::install::has_camera() || cfg.feeds.phone_camera {
+        l.toggle(tr("Use your phone as a webcam"), tr("Smooth asks before the camera turns on. Windows asks once to let it in"), cfg.feeds.phone_camera, |c| c.feeds.phone_camera ^= true);
+    }
+    if ready {
+        l.pick(
+            tr("Sound of your phone"),
+            tr("Tries the other one if that fails. The camera and copying need Wi-Fi"),
+            picks!(cfg.feeds.phone_sound, feeds.phone_sound; "Wi-Fi" => PhoneSound::Wifi, "Bluetooth" => PhoneSound::Bluetooth),
+        );
+    }
+}
+
 fn privacy(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -1366,22 +1452,6 @@ fn privacy(l: &mut List) {
     l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
     if cfg.feeds.clipboard {
         l.toggle(tr("Leave out keys and tokens"), tr("Text that looks like an access key or a private key is not remembered"), cfg.feeds.skip_secrets, |c| c.feeds.skip_secrets ^= true);
-    }
-    if smooth_platform::phone::wifi::ready() || cfg.feeds.phone {
-        l.toggle(tr("Share the clipboard with your phone"), tr("What you copy on the phone can be pasted here. Android needs wireless debugging for it"), cfg.feeds.phone, |c| c.feeds.phone ^= true);
-    }
-    if cfg.feeds.phone && cfg.feeds.clipboard {
-        l.toggle(tr("Bring screenshots from your phone"), tr("New ones wait in the clipboard list"), cfg.feeds.phone_shots, |c| c.feeds.phone_shots ^= true);
-    }
-    if crate::install::has_camera() || cfg.feeds.phone_camera {
-        l.toggle(tr("Use your phone as a webcam"), tr("Smooth asks before the camera turns on. Windows asks once to let it in"), cfg.feeds.phone_camera, |c| c.feeds.phone_camera ^= true);
-    }
-    if smooth_platform::phone::wifi::ready() {
-        l.pick(
-            tr("Sound of your phone"),
-            tr("Tries the other one if that fails. The camera and copying need Wi-Fi"),
-            picks!(cfg.feeds.phone_sound, feeds.phone_sound; "Wi-Fi" => PhoneSound::Wifi, "Bluetooth" => PhoneSound::Bluetooth),
-        );
     }
     // Things can also be dragged there while copying is not remembered.
     l.pick(tr("Forget copied things after"), tr("What you keep stays"), picks!(cfg.feeds.forget_days, feeds.forget_days; tr("Never") => 0, tr("1 day") => 1, tr("1 week") => 7, tr("1 month") => 30));

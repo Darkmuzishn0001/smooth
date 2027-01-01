@@ -56,7 +56,7 @@ pub(super) fn take_all(s: &mut impl Read, n: usize) -> Result<Vec<u8>> {
     Ok(b)
 }
 /// A text with its length before it, in four hexadecimal digits.
-fn answer(s: &mut impl Read) -> Result<String> {
+pub(super) fn answer(s: &mut impl Read) -> Result<String> {
     let n = take::<4>(s)?;
     let n = std::str::from_utf8(&n).ok().and_then(|n| usize::from_str_radix(n, 16).ok()).ok_or(ErrorKind::InvalidData)?;
     Ok(String::from_utf8_lossy(&take_all(s, n)?).into_owned())

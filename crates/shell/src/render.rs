@@ -521,6 +521,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.drafts.insert(Field::Find, TextBox::new(tr("Pill")));
                 What::Settings(Page::Islands)
             }
+            // `settings-phone-code`: how far it is with connecting one.
+            Some(("settings", p)) if p.starts_with("phone-") => {
+                use os::phone::link::{Step, Why};
+                st.step = match &p[6..] {
+                    "bare" => Step::Bare,
+                    "fetching" => Step::Fetching(0.46),
+                    "alone" => Step::Alone,
+                    "code" => Step::Code("WIFI:T:ADB;S:smooth-k7m2x9qa;P:h4n8w2v6t3c9;;".into()),
+                    "here" => Step::Here("Galaxy S25 Ultra".into(), false),
+                    _ => Step::Failed(Why::Offline),
+                };
+                What::Settings(Page::Phone)
+            }
             Some(("settings", p)) => {
                 // `settings-bar-screen`: for one screen alone.
                 let one = p.strip_suffix("-screen");

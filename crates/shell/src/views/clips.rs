@@ -399,7 +399,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     }
 }
 /// A QR code, dark on light in every look: some cameras want it that way.
-fn squares(ui: &Ui, q: &Code, a: Rect) {
+pub fn squares(ui: &Ui, q: &Code, a: Rect) {
     use smooth_core::color::Color;
     // With the empty edge that belongs to it.
     let k = a.w / (q.size + 8) as f32;

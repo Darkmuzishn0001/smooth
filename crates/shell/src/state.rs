@@ -152,12 +152,28 @@ pub enum Page {
     Keys,
     Ai,
     Feeds,
+    Phone,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 14] =
-        [Page::General, Page::Look, Page::Bar, Page::Islands, Page::Apps, Page::Home, Page::Quick, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 15] = [
+        Page::General,
+        Page::Look,
+        Page::Bar,
+        Page::Islands,
+        Page::Apps,
+        Page::Home,
+        Page::Quick,
+        Page::Search,
+        Page::Alerts,
+        Page::Keys,
+        Page::Ai,
+        Page::Feeds,
+        Page::Phone,
+        Page::Privacy,
+        Page::About,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -416,6 +432,8 @@ pub enum Act {
     Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
+    /// Go on with connecting a phone.
+    Link(ToPhone),
     Update,
     ColorPicker,
     Quit,
@@ -520,6 +538,15 @@ pub struct Update {
     pub stage: Stage,
     /// When GitHub answered last, in local time.
     pub looked: Option<i64>,
+}
+/// What can be done about a phone that is to be connected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToPhone {
+    Tools,
+    Pair,
+    Look,
+    /// Put our app on it.
+    App,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Stage {
@@ -747,6 +774,8 @@ pub struct State {
     pub in_use: os::privacy::InUse,
     /// While a program shows the camera of the phone.
     pub camera: Option<os::phone::camera::Live>,
+    /// How far it is with connecting a phone.
+    pub step: os::phone::link::Step,
     /// The drives that can be pulled out, and the numbers of those that somebody wants to.
     pub drives: Vec<os::drives::Drive>,
     pub ejecting: Vec<u32>,
@@ -1074,6 +1103,7 @@ impl State {
             moment_on: None,
             song_on: None,
             camera_on: None,
+            step: Default::default(),
             claude_ready: false,
             autostart: false,
             installed: false,

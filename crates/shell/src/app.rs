@@ -1948,6 +1948,7 @@ impl App {
                 self.set(|c| c.feeds.phone_camera = false);
                 self.say(tr("Phone camera"), tr("Windows did not let it in"));
             }
+            Msg::Linked(s) => self.linked(s),
             Msg::PhoneCopied(t) => self.phone_copied(t),
             Msg::PhoneShot(c) => self.phone_shot(c),
             Msg::PhoneMedia(c) => self.phone_media(c),
@@ -2972,7 +2973,11 @@ impl App {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
-            What::Settings(_) => {
+            What::Settings(p) => {
+                match p {
+                    Page::Phone => self.link_phone(ToPhone::Look),
+                    _ => self.unlink(),
+                }
                 self.st.drafts.remove(&Field::Find);
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github)] {
@@ -2999,6 +3004,7 @@ impl App {
         match p.what {
             What::Switcher => self.clear_switch(),
             What::Start => self.theirs.closed(),
+            What::Settings(_) => self.unlink(),
             _ => {}
         }
         self.commit_field();

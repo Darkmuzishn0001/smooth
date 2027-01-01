@@ -123,6 +123,8 @@ pub enum Msg {
     PhoneShot(Copied),
     /// So many percent of these files are on their way there.
     Giving(u64, u8),
+    /// How far it is with connecting a phone.
+    Linked(os::phone::link::Step),
     /// They were sent, and this is whether they arrived.
     Given(u64, bool),
     Events(u64, Vec<Event>),

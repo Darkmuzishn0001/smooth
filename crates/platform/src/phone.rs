@@ -2,6 +2,7 @@
 //! plays on the output that is in use, for as long as somebody holds on to the connection.
 pub mod camera;
 pub mod files;
+pub mod link;
 pub mod media;
 pub mod wifi;
 

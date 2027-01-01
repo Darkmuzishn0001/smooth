@@ -21,6 +21,7 @@ use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_motion::Count;
 use smooth_platform::image::Pixels;
 use smooth_platform::phone::camera::{self, Camera};
+use smooth_platform::phone::link::{self, Step};
 use smooth_platform::phone::{self, files, media, media::Copy, wifi, Phone};
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
@@ -110,6 +111,38 @@ impl App {
             jobs::phone_shots(&self.link);
         } else {
             files::unwatch();
+        }
+    }
+    /// Go on with connecting a phone.
+    pub fn link_phone(&mut self, what: ToPhone) {
+        if self.run.hands_off {
+            return;
+        }
+        // It is not begun again while somebody looks at another page.
+        if what == ToPhone::Look && matches!(self.st.step, Step::Fetching(_) | Step::Pairing | Step::Installing) {
+            return;
+        }
+        let post = self.link.post(Msg::Linked);
+        match what {
+            ToPhone::Tools => link::fetch(post),
+            ToPhone::Pair => link::pair(post),
+            ToPhone::Look => link::look(post),
+            ToPhone::App => link::add_copy(post),
+        }
+    }
+    pub fn linked(&mut self, s: Step) {
+        // Whatever was waiting for the tools can begin.
+        if matches!(self.st.step, Step::Fetching(_)) && matches!(s, Step::Alone | Step::Here(..)) && wifi::ready() {
+            self.share_clipboard();
+        }
+        self.st.step = s;
+        self.dirty |= topic::VIEW;
+    }
+    /// A code that nobody sees any more is of no use. What is being fetched or paired goes on.
+    pub fn unlink(&mut self) {
+        if matches!(self.st.step, Step::Code(_)) {
+            link::stop();
+            self.st.step = Step::Alone;
         }
     }
     /// The sound of the phone, over what is wanted first for that.
