@@ -1085,7 +1085,7 @@ impl App {
         self.dirty |= topic::VIEW;
         let (s, bar) = (&self.screens[n], &self.st.cfg.bar);
         let item = |i: Island, r: Rect| match i {
-            Island::Pill if s.edge.upright() => Item { kind: i, w: crate::views::bar::pill_slot(&self.st, &self.gfx.shared) },
+            Island::Pill if s.edge.upright() => Item { kind: i, w: crate::views::bar::pill_slot(&self.st, &self.gfx.shared, s.m.id) },
             _ => Item { kind: i, w: s.edge.turn((r.w, r.h)).0 },
         };
         let Some(held) = s.island(i).map(|r| item(i, r)) else { return };
@@ -1158,7 +1158,7 @@ impl App {
             return self.next_desk(-steps as isize);
         }
         // Down is on to the next event, as in a list. Without any the wheel is for the volume there too.
-        if island == Some(Island::Pill) && self.st.pill(self.screens[n].m.id) == self.st.pill_rest() && self.st.stops().is_some() {
+        if island == Some(Island::Pill) && self.st.pill(self.screens[n].m.id) == self.st.pill_lasting() && self.st.stops().is_some() {
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now()).signum();
             // Several notches at once would only rush past, or come round to where it was.
             let early = self.flipped_pill.is_some_and(|t| t.elapsed() < Duration::from_millis(120));
@@ -1276,13 +1276,13 @@ impl App {
         self.volume_shown();
     }
     pub fn volume_shown(&mut self) {
-        self.st.hush();
+        self.moment();
         self.st.volume_until = Some(Instant::now() + LEVEL);
         self.st.louder = None;
         self.dirty |= topic::SOUND | topic::PILL;
     }
     pub fn brightness_shown(&mut self, percent: u8) {
-        self.st.hush();
+        self.moment();
         self.st.light = Some((percent as f32 / 100.0, Instant::now() + LEVEL));
         self.dirty |= topic::PILL;
     }

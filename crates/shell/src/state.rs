@@ -587,7 +587,6 @@ pub struct Hint {
 /// How long paused music stays in the pill, where one can go on with it.
 const SILENCE: Duration = Duration::from_secs(300);
 
-/// What the pill is showing while closed; the first that applies.
 /// Files on their way to the phone or from it.
 pub struct Parcel {
     pub id: u64,
@@ -597,6 +596,8 @@ pub struct Parcel {
     pub since: Instant,
     /// Until then the pill comes out for it where the bar is hidden.
     pub new_until: Instant,
+    /// The screen that tells about it; none if all of them do.
+    pub on: Option<isize>,
 }
 /// The one that comes from there. There is only one clipboard.
 pub const FROM_PHONE: u64 = 0;
@@ -609,6 +610,7 @@ impl Parcel {
         }
     }
 }
+/// What the pill is showing while closed; the first that applies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
     /// The newest of the parcels.
@@ -863,6 +865,10 @@ pub struct State {
     pub size: Option<f32>,
     /// The only screen that tells about the newest notification or code; none if all of them do.
     pub told_on: Option<isize>,
+    /// The same for the volume and the other small things that change, for a new song, and for the camera of the phone.
+    pub moment_on: Option<isize>,
+    pub song_on: Option<isize>,
+    pub camera_on: Option<isize>,
     pub claude_ready: bool,
     pub autostart: bool,
     /// This is the copy that `--install` made.
@@ -1055,6 +1061,9 @@ impl State {
             only: None,
             size: None,
             told_on: None,
+            moment_on: None,
+            song_on: None,
+            camera_on: None,
             claude_ready: false,
             autostart: false,
             installed: false,
@@ -1389,6 +1398,14 @@ impl State {
     pub fn tells(&self, monitor: isize) -> bool {
         self.told_on.is_none_or(|m| m == monitor)
     }
+    /// The newest of the parcels that this screen tells about.
+    pub fn parcel(&self, monitor: isize) -> Option<&Parcel> {
+        self.parcels.iter().rfind(|p| p.on.is_none_or(|m| m == monitor))
+    }
+    /// The camera of the phone, if this screen has the island for it.
+    pub fn filming(&self, monitor: isize) -> Option<os::phone::camera::Live> {
+        self.camera.filter(|_| self.camera_on.is_none_or(|m| m == monitor))
+    }
     /// Has the pill of that screen a screenshot on offer?
     pub fn offers(&self, monitor: isize) -> bool {
         self.shot.is_some_and(|s| s.until > Instant::now() && s.on.is_none_or(|m| m == monitor))
@@ -1403,6 +1420,8 @@ impl State {
         let now = Instant::now();
         if self.sending == Some(monitor) {
             Pill::Send
+        } else if self.moment_on.is_some_and(|m| m != monitor) {
+            self.pill_below(monitor)
         } else if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if self.light.is_some_and(|l| l.1 > now) {
@@ -1427,18 +1446,28 @@ impl State {
             Pill::Toast
         } else if self.tells(monitor) && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.music().is_some() && self.song_until.is_some_and(|t| t > now) {
+        } else if self.music().is_some() && self.song_news_on(monitor) {
             Pill::Media
         } else {
-            self.pill_rest()
+            self.pill_rest(monitor)
         }
     }
-    /// What it shows when nothing has just happened. That can last for hours.
-    pub fn pill_rest(&self) -> Pill {
-        let busy = !self.busy_agents().is_empty();
-        if !self.parcels.is_empty() {
+    /// Does this screen tell of a new song now?
+    pub fn song_news_on(&self, monitor: isize) -> bool {
+        self.song_until.is_some_and(|t| t > Instant::now()) && self.song_on.is_none_or(|m| m == monitor)
+    }
+    /// What it shows when nothing has just happened.
+    pub fn pill_rest(&self, monitor: isize) -> Pill {
+        if self.parcel(monitor).is_some() {
             Pill::Parcel
-        } else if self.timer.is_some() {
+        } else {
+            self.pill_lasting()
+        }
+    }
+    /// What it shows then on every screen. That can last for hours.
+    pub fn pill_lasting(&self) -> Pill {
+        let busy = !self.busy_agents().is_empty();
+        if self.timer.is_some() {
             Pill::Timer
         } else if let Some(what) = self.scrolled_to() {
             what
@@ -1479,12 +1508,14 @@ impl State {
     }
     /// What the pill of an upright bar tells in full once, and then in short. `None`: nothing, or something that says so itself.
     pub fn pill_news(&self) -> Option<String> {
-        match self.pill_rest() {
+        if let Some(p) = self.parcels.last() {
+            return Some(format!("parcel{}", p.id));
+        }
+        match self.pill_lasting() {
             Pill::Timer => self.timer.as_ref().map(|t| format!("timer{}{}", t.focus, t.total)),
             Pill::Agents => self.busy_agents().first().map(|a| format!("{}{}", a.id, a.phase.waits())),
             Pill::Next(start, title) => Some(format!("{start}{title}")),
             Pill::Media => Some("music".into()),
-            Pill::Parcel => self.parcels.last().map(|p| format!("parcel{}", p.id)),
             _ => None,
         }
     }
@@ -1492,8 +1523,10 @@ impl State {
     /// done so when it was new, and does it again while it is pointed at.
     pub fn pill_lies(&self, monitor: isize) -> bool {
         let (what, now) = (self.pill(monitor), Instant::now());
-        let news = [self.told_until, self.song_until.filter(|_| what == Pill::Media)].into_iter().flatten().any(|t| t > now);
-        let more = what != self.pill_rest() || news || self.keys.is_some_and(|k| k.monitor == monitor);
+        // While there is a parcel only the screen with it has something new to tell.
+        let begun = self.told_until.is_some_and(|t| t > now) && (what == Pill::Parcel || self.parcels.is_empty());
+        let news = begun || what == Pill::Media && self.song_news_on(monitor);
+        let more = what != self.pill_rest(monitor) || news || self.keys.is_some_and(|k| k.monitor == monitor);
         self.cfg.bar.edge.upright() && what != Pill::Idle && more && self.no_place.get() != Some(monitor)
     }
     /// Whether the pill stays off the bar, as it has nothing to say.
@@ -1581,7 +1614,7 @@ impl State {
     }
     /// Go on by so many of what the pill can show: the music and the events of today. Is there another one?
     pub fn turn_pill(&mut self, by: isize) -> bool {
-        let shown = self.pill_rest();
+        let shown = self.pill_lasting();
         let music = self.music().is_some();
         let all: Vec<_> = self.coming().into_iter().map(|e| (e.0, e.1.to_string())).collect();
         let n = all.len() + music as usize;
@@ -1604,7 +1637,7 @@ impl State {
     /// Which of the things to scroll to in the pill it is at, and how many there are, if there are several.
     pub fn stops(&self) -> Option<(usize, usize)> {
         let (all, music) = (self.coming(), self.music().is_some() as usize);
-        let at = match self.pill_rest() {
+        let at = match self.pill_lasting() {
             Pill::Media => 0,
             Pill::Next(start, title) => all.iter().position(|e| *e == (start, title.as_str()))? + music,
             _ => return None,
@@ -1614,7 +1647,7 @@ impl State {
     }
     /// The same, if that is what the pill of this screen shows.
     pub fn dots(&self, monitor: isize) -> Option<(usize, usize)> {
-        self.stops().filter(|_| self.pill(monitor) == self.pill_rest())
+        self.stops().filter(|_| self.pill(monitor) == self.pill_lasting())
     }
     /// How many seconds are left until an event, once that is worth counting.
     pub fn counted(&self, start: i64) -> Option<i64> {
@@ -1823,9 +1856,22 @@ pub mod tests {
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Code, Pill::Code]);
         st.told_on = Some(2);
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Idle, Pill::Code]);
-        // The volume belongs to whoever turns it, wherever they look.
         st.volume_until = Some(until);
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Volume, Pill::Volume]);
+        st.moment_on = Some(1);
+        assert_eq!([st.pill(1), st.pill(2)], [Pill::Volume, Pill::Code]);
+    }
+    #[test]
+    fn a_parcel_leaves_the_other_screens_alone() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let now = Instant::now();
+        let parcel = |id, on| Parcel { id, name: format!("{id}.mp4"), percent: Some(10), since: now, new_until: now, on };
+        st.parcels = vec![parcel(1, Some(1))];
+        assert_eq!([st.pill(1), st.pill(2)], [Pill::Parcel, Pill::Idle]);
+        st.parcels.push(parcel(2, Some(2)));
+        assert_eq!([1, 2].map(|m| st.parcel(m).map(|p| p.id)), [Some(1), Some(2)]);
+        st.parcels = vec![parcel(1, None)];
+        assert_eq!([st.pill(1), st.pill(2)], [Pill::Parcel, Pill::Parcel]);
     }
     #[test]
     fn a_screenshot_is_offered_where_it_was_taken() {

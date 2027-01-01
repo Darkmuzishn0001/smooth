@@ -137,6 +137,9 @@ impl App {
     }
     /// What the island for the camera of the phone is about, or that it goes.
     pub fn film(&mut self, now: Option<camera::Live>) {
+        if self.st.camera.is_none() {
+            self.st.camera_on = self.teller();
+        }
         self.st.camera = now;
         self.dirty |= topic::PRIVACY;
     }
@@ -252,7 +255,7 @@ impl App {
         } else if !name.is_empty() {
             let since = Instant::now();
             let new_until = since + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-            let p = Parcel { id, name: name.into(), percent, since, new_until };
+            let p = Parcel { id, name: name.into(), percent, since, new_until, on: self.teller() };
             crate::uia::announce(self, &format!("{} {name}", p.what()));
             self.st.parcels.push(p);
         }

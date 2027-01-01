@@ -188,9 +188,9 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     f.size()
 }
 /// How much of an upright bar the pill keeps, whatever it says and however large it is for that.
-pub fn pill_slot(st: &State, sh: &Shared) -> f32 {
+pub fn pill_slot(st: &State, sh: &Shared, monitor: isize) -> f32 {
     let mut f = Flow::over(sh, st.pal, PILL_H, true);
-    brief(&mut f, st, st.pill_rest());
+    brief(&mut f, st, st.pill_rest(monitor), monitor);
     f.x.ceil()
 }
 /// How wide the pill is when it lies, also while it does not.
@@ -351,7 +351,7 @@ fn detail(st: &State, i: Island, monitor: isize) -> String {
             all.join(comma())
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
-        Island::Pill if st.pill(monitor) == Pill::Parcel => st.parcels.last().and_then(|p| p.percent).map_or(String::new(), |p| percent(p as f32 / 100.0)),
+        Island::Pill if st.pill(monitor) == Pill::Parcel => st.parcel(monitor).and_then(|p| p.percent).map_or(String::new(), |p| percent(p as f32 / 100.0)),
         Island::Pill if st.pill(monitor) == Pill::Idle => match &st.weather {
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => degrees(st, w.temp) + comma() + super::widgets::sky_name(w.sky),
             _ => resting(st),
@@ -373,7 +373,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
             },
             Pill::Hint => (st.hint.as_ref().map(|h| format!("{} {}", h.what, h.how).trim().into())?, Act::Toggle(What::Home)),
             Pill::Send => (tr("Send to phone").into(), Act::None),
-            Pill::Parcel => (st.parcels.last().map(|p| pair(p.what(), &p.name))?, Act::Toggle(What::Home)),
+            Pill::Parcel => (st.parcel(monitor).map(|p| pair(p.what(), &p.name))?, Act::Toggle(What::Home)),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (pair(tr("Copy"), &st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.cfg.pill.player { What::Player } else { What::Home })),
@@ -692,8 +692,8 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
 }
 
 /// The camera of the phone, while a program shows it: whether it is on, how the phone is held, and which side.
-fn camera(f: &mut Flow, st: &State) {
-    let Some(now) = st.camera else { return };
+fn camera(f: &mut Flow, st: &State, ctx: Ctx) {
+    let Some(now) = st.filming(ctx.monitor) else { return };
     let c = f.c;
     f.gap(EDGE + 9.0);
     f.icon(g::CAMERA, 15.0, if now.paused { c.dim } else { c.good });
@@ -797,7 +797,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let day = Date::of(st.now);
     match i {
         Island::Pill if f.down => {
-            brief(f, st, st.pill(ctx.monitor));
+            brief(f, st, st.pill(ctx.monitor), ctx.monitor);
             if st.dots(ctx.monitor).is_some() {
                 f.gap(DOTS_AT / 2.0);
             }
@@ -807,7 +807,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
-        Island::Camera => return camera(f, st),
+        Island::Camera => return camera(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(EDGE);
@@ -1426,7 +1426,7 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint | Pill::Send) {
         let mut below = Flow::over(f.sh, f.c, f.h, false);
         let what = st.pill_below(ctx.monitor);
-        let dots = st.stops().is_some() && what == st.pill_rest();
+        let dots = st.stops().is_some() && what == st.pill_lasting();
         says(&mut below, st, ctx, what, 0.0);
         below.x.ceil() + if dots { DOTS_AT } else { 0.0 }
     } else {
@@ -1665,7 +1665,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         }
         Pill::Send => hint(f, g::PHONE, tr("Send to phone"), "", wide),
         Pill::Parcel => {
-            let Some(p) = st.parcels.last() else { return };
+            let Some(p) = st.parcel(ctx.monitor) else { return };
             if let Some(n) = p.percent {
                 along(f, n as f32 / 100.0, c.accent);
             }
@@ -1722,7 +1722,7 @@ fn planned(f: &mut Flow, st: &State, start: i64, title: &str) {
 
 /// The same on an upright bar, where there is room for a sign and a number below it. What only comes for a moment is as
 /// round as it gets: the pill lies down for it, unless something is open there.
-fn brief(f: &mut Flow, st: &State, what: Pill) {
+fn brief(f: &mut Flow, st: &State, what: Pill, monitor: isize) {
     let c = f.c;
     let level = |f: &mut Flow, glyph: char, v: f32| {
         f.add(PILL_H, |ui, r| {
@@ -1829,7 +1829,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
         Pill::Parcel => {
             f.gap(10.0);
             f.icon(g::PHONE, 17.0, c.text);
-            if let Some(n) = st.parcels.last().and_then(|p| p.percent) {
+            if let Some(n) = st.parcel(monitor).and_then(|p| p.percent) {
                 f.gap(4.0);
                 f.sized(&percent(n as f32 / 100.0), "99%", 12.5, 600, c.text);
             }
@@ -2208,7 +2208,7 @@ mod tests {
                 assert_eq!(w, if i == Island::Pill { PILL_H } else { H }, "{i:?}");
                 assert!(h > 0.0 || i.passing(), "{i:?}");
             }
-            assert_eq!(size(&st, &sh, ctx, Island::Pill).1, pill_slot(&st, &sh));
+            assert_eq!(size(&st, &sh, ctx, Island::Pill).1, pill_slot(&st, &sh, ctx.monitor));
             // Pointed at it says all, and is as wide as on a bar that lies.
             st.keys = Some(Keys { monitor: 0, width: pill_width(&st, &sh, ctx), hold: false });
             let told = size(&st, &sh, ctx, Island::Pill);

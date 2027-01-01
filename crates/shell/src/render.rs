@@ -576,7 +576,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "louder" => (st.volume_until, st.louder) = (Some(soon), st.tasks.iter().find(|t| !t.windows.is_empty()).map(|t| (t.id.clone(), 0.4))),
                     "keyboard" => st.keyboard_until = Some(soon),
                     "caps" => st.hint = Some(Hint { glyph: g::KEYBOARD, what: "Caps Lock".into(), how: tr("On"), until: soon }),
-                    "parcel" => st.parcels.push(Parcel { id: 1, name: "Holiday in Lisbon.mp4".into(), percent: Some(42), since: Instant::now(), new_until: soon }),
+                    "parcel" => st.parcels.push(Parcel { id: 1, name: "Holiday in Lisbon.mp4".into(), percent: Some(42), since: Instant::now(), new_until: soon, on: None }),
                     "send" => st.sending = Some(1),
                     "output" => st.hint = Some(Hint { glyph: g::HEADPHONES, what: "Headphones (WH-900)".into(), how: "", until: soon }),
                     "light" => st.light = Some((0.7, soon)),

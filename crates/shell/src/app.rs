@@ -1486,7 +1486,7 @@ impl App {
         // Another window may well have another language. That is no news, only a change is.
         if self.st.cfg.status.keyboard_pill && was.id != 0 && was.id != now.id && was.window == now.window {
             let name = now.layout().map_or(String::new(), |l| l.name.clone());
-            self.st.hush();
+            self.moment();
             self.st.keyboard_until = Some(Instant::now() + Duration::from_millis(1500));
             crate::uia::announce(self, &name);
         }
@@ -1585,6 +1585,7 @@ impl App {
     }
 
     fn track(&mut self, t: Option<media::Track>) {
+        let on = self.teller();
         let st = &mut self.st;
         match t.as_ref().and_then(|t| t.cover.as_ref()) {
             Some(p) if st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, p)) => {}
@@ -1596,7 +1597,7 @@ impl App {
         }
         // Whoever points at the pill sees the song, and it is not to jump under the pointer.
         if let Some(d) = st.song_news(t.as_ref()).filter(|_| st.keys.is_none()) {
-            st.song_until = Some(Instant::now() + d);
+            (st.song_until, st.song_on) = (Some(Instant::now() + d), on);
             for s in &self.screens {
                 s.land(Island::Pill, self.motion);
             }
@@ -2165,7 +2166,11 @@ impl App {
         self.st.main = self.st.monitor;
         self.st.bars = self.screens.iter().map(|s| s.m.id).collect();
         // The one that told may be gone.
-        self.st.told_on = None;
+        (self.st.told_on, self.st.moment_on, self.st.song_on) = (None, None, None);
+        // These stay for longer, and go on where such things are told now.
+        let on = self.teller();
+        self.st.camera_on = on;
+        self.st.parcels.iter_mut().for_each(|p| p.on = on);
         let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
@@ -2325,7 +2330,7 @@ impl App {
     /// Show for a moment that something small has changed.
     pub fn hint(&mut self, glyph: char, what: &str, how: &'static str) {
         if self.st.cfg.pill.changes {
-            self.st.hush();
+            self.moment();
             self.st.hint = Some(Hint { glyph, what: what.into(), how, until: Instant::now() + Duration::from_millis(1800) });
             self.dirty |= topic::PILL;
         }
@@ -2696,12 +2701,13 @@ impl App {
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
-        let shot = st.offers(monitor) || st.hint.as_ref().is_some_and(|h| h.until > now);
-        let song = st.music().is_some() && st.song_until.is_some_and(|t| t > now);
+        let here = st.moment_on.is_none_or(|m| m == monitor);
+        let shot = st.offers(monitor) || here && st.hint.as_ref().is_some_and(|h| h.until > now);
+        let song = st.music().is_some() && st.song_news_on(monitor);
         // What may take minutes is not in the way for all that time.
-        let parcel = st.parcels.last().is_some_and(|p| p.new_until > now);
-        let typing = st.keyboard_until.is_some_and(|t| t > now);
-        let level = [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
+        let parcel = st.parcel(monitor).is_some_and(|p| p.new_until > now);
+        let typing = here && st.keyboard_until.is_some_and(|t| t > now);
+        let level = here && [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
         let toast = st.cfg.alerts.card == Corner::Off && st.toast.as_ref().is_some_and(|t| t.until > now);
         let told = st.tells(monitor) && (code || toast);
         level || (!full || st.cfg.alerts.over_full) && told || !full && (shot || song || typing || parcel)
@@ -3221,7 +3227,7 @@ impl App {
         all.next().filter(|_| all.next().is_none()).cloned()
     }
     /// The screen that tells about what has just come; none if all of them do.
-    fn teller(&self) -> Option<isize> {
+    pub fn teller(&self) -> Option<isize> {
         let on = match self.st.cfg.alerts.screen {
             TellOn::All => return None,
             TellOn::Main => self.st.main,
@@ -3238,6 +3244,16 @@ impl App {
             }
         };
         self.screens.iter().any(|s| s.m.id == on).then_some(on)
+    }
+    /// Something small changes, and the pill is about to say so: on the bar that is pointed at, as that is where it was
+    /// done, or else where news is told.
+    pub fn moment(&mut self) {
+        self.st.hush();
+        let at = self.hover.and_then(|(win, slot, _)| self.screens.iter().find(|s| matches!(slot, Slot::Bar(_)) && s.input == win));
+        self.st.moment_on = match self.st.cfg.alerts.screen {
+            TellOn::All => None,
+            _ => at.map(|s| s.m.id).or_else(|| self.teller()),
+        };
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
