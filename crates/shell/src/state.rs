@@ -598,6 +598,8 @@ pub enum Pill {
     Light,
     /// Something small that has just changed.
     Hint,
+    /// Files are held over it, and go to the phone when they are let go.
+    Send,
     Toast,
     Shot,
     Code,
@@ -760,6 +762,8 @@ pub struct State {
     /// The brightness, 0–1, after its keys were pressed, and until when the pill shows it.
     pub light: Option<(f32, Instant)>,
     pub hint: Option<Hint>,
+    /// The screen on whose pill something for the phone is held.
+    pub sending: Option<isize>,
     pub keys: Option<Keys>,
     /// How bright the panel is in percent, if Windows tells.
     pub bright: Option<u8>,
@@ -974,6 +978,7 @@ impl State {
             lyrics: None,
             light: None,
             hint: None,
+            sending: None,
             keys: None,
             bright: None,
             tray: vec![],
@@ -1371,7 +1376,9 @@ impl State {
     /// What the pill of that screen shows.
     pub fn pill(&self, monitor: isize) -> Pill {
         let now = Instant::now();
-        if self.volume_until.is_some_and(|t| t > now) {
+        if self.sending == Some(monitor) {
+            Pill::Send
+        } else if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if self.light.is_some_and(|l| l.1 > now) {
             Pill::Light

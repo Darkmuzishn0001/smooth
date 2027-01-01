@@ -2237,14 +2237,19 @@ impl App {
                 let (x, y) = self.screens[n].desktop_point(sx, sy);
                 self.dropping = true;
                 self.point(n, Some((x, y)));
-                drop::hint(self.goal(n, x, y, load).map(|g| match g {
+                let goal = self.goal(n, x, y, load);
+                let on_pill = load != Load::Other && matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
+                // The pill says so itself, and no panel comes in the way.
+                let closed = self.screens[n].surface(Slot::Bar(Island::Pill)).is_some_and(|s| s.what == What::Island(Island::Pill));
+                let sends = on_pill && closed && goal == Some(Goal::Phone);
+                self.holds(sends.then(|| self.screens[n].m.id));
+                drop::hint(goal.map(|g| match g {
                     Goal::Bin => Hint { does: Does::Move, text: tr("Recycle Bin").into() },
                     Goal::Phone => Hint { does: Does::Copy, text: tr("Send to phone").into() },
                     Goal::Pin(_) => Hint { does: Does::Link, text: tr("Pin to the bar").into() },
                     Goal::Open(id) => Hint { does: Does::Copy, text: tr("Open with {}").replace("{}", &self.st.app_name(&id)) },
                 }));
-                let on_pill = load != Load::Other && matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
-                if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
+                if on_pill && !sends && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
@@ -2254,9 +2259,17 @@ impl App {
             }
             None => {
                 self.point(n, None);
+                self.holds(None);
                 self.dropping = false;
                 self.after(Tick::Unhover, 350)
             }
+        }
+    }
+    /// Something for the phone is over the pill of that screen, or of none.
+    fn holds(&mut self, monitor: Option<isize>) {
+        if self.st.sending != monitor {
+            self.st.sending = monitor;
+            self.dirty |= topic::PILL;
         }
     }
     fn goal(&self, n: usize, x: f32, y: f32, load: Load) -> Option<Goal> {

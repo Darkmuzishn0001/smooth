@@ -202,6 +202,8 @@ pub fn pill_width(st: &State, sh: &Shared, ctx: Ctx) -> f32 {
 pub fn pill_height(st: &State, monitor: isize) -> f32 {
     match st.pill(monitor) {
         Pill::Toast => 62.0,
+        // Or the pointer would be beside it, and it would come and go.
+        Pill::Send if st.pill_below(monitor) == Pill::Toast => 62.0,
         _ => PILL_H,
     }
 }
@@ -369,6 +371,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
             Pill::Hint => (st.hint.as_ref().map(|h| format!("{} {}", h.what, h.how).trim().into())?, Act::Toggle(What::Home)),
+            Pill::Send => (tr("Send to phone").into(), Act::None),
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (pair(tr("Copy"), &st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.cfg.pill.player { What::Player } else { What::Home })),
@@ -1418,7 +1421,7 @@ fn sung(ui: &mut Ui, st: &State, t: &smooth_platform::media::Track, r: Rect) {
 pub const DOTS_AT: f32 = 14.0;
 fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let now = st.pill(ctx.monitor);
-    let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint) {
+    let wide = if matches!(now, Pill::Volume | Pill::Light | Pill::Keyboard | Pill::Hint | Pill::Send) {
         let mut below = Flow::over(f.sh, f.c, f.h, false);
         let what = st.pill_below(ctx.monitor);
         let dots = st.stops().is_some() && what == st.pill_rest();
@@ -1664,6 +1667,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             let Some(Hint { glyph, what, how, .. }) = &st.hint else { return };
             hint(f, *glyph, what, how, wide);
         }
+        Pill::Send => hint(f, g::PHONE, tr("Send to phone"), "", wide),
         Pill::Next(start, title) => {
             f.gap(16.0);
             planned(f, st, start, &title);
@@ -1810,6 +1814,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.add(PILL_H, |ui, r| ui.center(l, r, 14.0, 600, c.text));
         }
         Pill::Hint => sign(f, st.hint.as_ref().map_or(g::BELL, |h| h.glyph)),
+        Pill::Send => sign(f, g::PHONE),
         Pill::Shot => sign(f, g::CAMERA),
         Pill::Code => sign(f, g::KEY),
     }
@@ -2140,6 +2145,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_pill_with_a_file_over_it_does_not_shrink_away_from_the_pointer() {
+        use super::*;
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let ctx = Ctx { apps: 4, monitor: 0, w: 1920.0, h: 1080.0 };
+        let mut st = State::new(Default::default(), plain());
+        st.track = Some(crate::state::tests::track("player", true));
+        let before = size(&st, &sh, ctx, Island::Pill);
+        st.sending = Some(1);
+        assert_eq!(st.pill(0), Pill::Media, "only where it is held");
+        st.sending = Some(0);
+        let now = size(&st, &sh, ctx, Island::Pill);
+        assert!(st.pill(0) == Pill::Send && now.0 >= before.0 && now.1 == before.1, "{before:?} {now:?}");
+    }
     #[test]
     fn nothing_on_an_upright_bar_is_wider_than_the_bar() {
         use super::*;
