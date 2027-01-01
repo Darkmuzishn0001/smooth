@@ -18,6 +18,7 @@ use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
+use smooth_motion::Count;
 use smooth_platform::image::Pixels;
 use smooth_platform::phone::camera::{self, Camera};
 use smooth_platform::phone::{self, files, media, media::Copy, wifi, Phone};
@@ -183,9 +184,11 @@ impl App {
             Copy::Coming(c) => self.parcel(FROM_PHONE, &c.name, c.percent),
             Copy::Here(all) => {
                 let late = self.st.parcels.iter().any(|p| p.id == FROM_PHONE && p.since.elapsed() + Duration::from_secs(1) > clipboard::PATIENCE);
-                self.unpack(FROM_PHONE);
                 if late {
+                    self.unpack(FROM_PHONE);
                     self.say(tr("Copied from your phone"), tr("Ctrl+V puts it where you want it"));
+                } else {
+                    self.delivered(FROM_PHONE);
                 }
                 // There is more to see than the small picture now.
                 self.st.icons.borrow_mut().retain(|k, _| !all.iter().any(|f| k.ends_with(f.as_str())));
@@ -250,16 +253,73 @@ impl App {
     }
     /// Files are on their way to the phone or from it, and so much is done. The pill says so until they are there.
     pub fn parcel(&mut self, id: u64, name: &str, percent: Option<u8>) {
-        if let Some(p) = self.st.parcels.iter_mut().find(|p| p.id == id) {
-            p.percent = percent;
+        let now = Instant::now();
+        if let Some(p) = self.st.parcels.iter_mut().find(|p| p.id == id && !p.done) {
+            let Some(n) = percent else { return };
+            let was = p.percent();
+            p.count.get_or_insert_with(|| Count::new(now)).report(now, n as f32);
+            if p.percent() == was {
+                // The line goes on by itself.
+                return self.count();
+            }
         } else if !name.is_empty() {
-            let since = Instant::now();
+            self.st.parcels.retain(|p| p.id != id);
+            let since = now;
             let new_until = since + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-            let p = Parcel { id, name: name.into(), percent, since, new_until, on: self.teller() };
+            let p = Parcel { id, name: name.into(), count: percent.map(|_| Count::new(now)), done: false, since, new_until, on: self.teller() };
             crate::uia::announce(self, &format!("{} {name}", p.what()));
             self.st.parcels.push(p);
         }
         self.dirty |= topic::PILL;
+    }
+    /// They are there, and the pill says so for as long as it tells any news.
+    pub fn delivered(&mut self, id: u64) {
+        let Some(p) = self.st.parcels.iter_mut().find(|p| p.id == id && !p.done) else { return };
+        let now = Instant::now();
+        p.done = true;
+        p.new_until = now + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+        if let Some(c) = &mut p.count {
+            c.finish(now);
+        }
+        let said = format!("{} {}", p.what(), p.name);
+        crate::uia::announce(self, &said);
+        self.dirty |= topic::PILL;
+    }
+    /// Let what is shown of the parcels go on. Only the numbers are painted again, and only when they change.
+    pub fn count(&mut self) {
+        if !self.sees(|p| *p == Pill::Parcel) {
+            return self.cancel(Tick::Count);
+        }
+        let (now, still) = (Instant::now(), self.motion.reduced);
+        let mut next = None;
+        for p in &mut self.st.parcels {
+            let was = p.percent();
+            let Some(c) = &mut p.count else { continue };
+            if still {
+                c.jump(now);
+            } else {
+                c.go(now);
+            }
+            if !(still || c.rests()) {
+                // By then it is at the next number, if it is not slow.
+                let ms = (1000.0 / c.pace().max(0.1)).clamp(16.0, 100.0) as u64;
+                next = Some(next.map_or(ms, |n: u64| n.min(ms)));
+            }
+            if p.percent() != was {
+                self.dirty |= topic::PILL;
+            }
+        }
+        // It is on its way for longer than until it is told again, so it never stands still in between.
+        let time = Duration::from_millis(if still { 1 } else { next.unwrap_or(50) * 2 });
+        for s in &self.screens {
+            if let Some(c) = self.st.parcel(s.m.id).and_then(|p| p.count.clone()) {
+                s.run({ c }.go(now + time) / 100.0, time);
+            }
+        }
+        match next {
+            Some(ms) => self.later(Tick::Count, ms),
+            None => self.cancel(Tick::Count),
+        }
     }
     pub fn unpack(&mut self, id: u64) {
         self.st.parcels.retain(|p| p.id != id);

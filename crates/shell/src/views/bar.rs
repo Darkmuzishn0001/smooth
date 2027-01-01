@@ -351,7 +351,7 @@ fn detail(st: &State, i: Island, monitor: isize) -> String {
             all.join(comma())
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
-        Island::Pill if st.pill(monitor) == Pill::Parcel => st.parcel(monitor).and_then(|p| p.percent).map_or(String::new(), |p| percent(p as f32 / 100.0)),
+        Island::Pill if st.pill(monitor) == Pill::Parcel => st.parcel(monitor).and_then(Parcel::percent).map_or(String::new(), |p| percent(p as f32 / 100.0)),
         Island::Pill if st.pill(monitor) == Pill::Idle => match &st.weather {
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => degrees(st, w.temp) + comma() + super::widgets::sky_name(w.sky),
             _ => resting(st),
@@ -1666,8 +1666,13 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
         Pill::Send => hint(f, g::PHONE, tr("Send to phone"), "", wide),
         Pill::Parcel => {
             let Some(p) = st.parcel(ctx.monitor) else { return };
-            if let Some(n) = p.percent {
-                along(f, n as f32 / 100.0, c.accent);
+            if let Some(n) = &p.count {
+                let done = n.shown() / 100.0;
+                f.add(0.0, |ui, _| {
+                    let r = edge_line(ui);
+                    ui.p.fill(r, 1.0, c.track);
+                    ui.out.run = Some((r, c.accent, done));
+                });
             }
             f.gap(18.0);
             f.icon(g::PHONE, 17.0, c.text);
@@ -1677,9 +1682,9 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 ui.text(&p.name, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
                 ui.text(p.what(), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
             });
-            if let Some(n) = p.percent {
+            if let Some(n) = p.percent() {
                 f.gap(12.0);
-                f.sized(&percent(n as f32 / 100.0), "99%", 13.0, 600, c.accent);
+                f.sized(&percent(n as f32 / 100.0), "100%", 13.0, 600, c.accent);
             }
             f.gap(18.0);
         }
@@ -1829,9 +1834,9 @@ fn brief(f: &mut Flow, st: &State, what: Pill, monitor: isize) {
         Pill::Parcel => {
             f.gap(10.0);
             f.icon(g::PHONE, 17.0, c.text);
-            if let Some(n) = st.parcel(monitor).and_then(|p| p.percent) {
+            if let Some(n) = st.parcel(monitor).and_then(Parcel::percent) {
                 f.gap(4.0);
-                f.sized(&percent(n as f32 / 100.0), "99%", 12.5, 600, c.text);
+                f.sized(&percent(n as f32 / 100.0), "100%", 12.5, 600, c.text);
             }
             f.gap(10.0);
         }
@@ -1865,9 +1870,13 @@ fn line(ui: &mut Ui, r: Rect, done: f32, color: Color) {
 /// The same along the straight part of the edge of the pill.
 fn along(f: &mut Flow, done: f32, color: Color) {
     f.add(0.0, |ui, _| {
-        let a = ui.p.area();
-        line(ui, rect(a.h / 2.0, a.h - 3.0, a.w - a.h, 2.0), done, color);
+        let r = edge_line(ui);
+        line(ui, r, done, color);
     });
+}
+fn edge_line(ui: &Ui) -> Rect {
+    let a = ui.p.area();
+    rect(a.h / 2.0, a.h - 3.0, a.w - a.h, 2.0)
 }
 /// What has changed, in the middle of the pill.
 fn hint(f: &mut Flow, glyph: char, what: &str, how: &str, wide: f32) {

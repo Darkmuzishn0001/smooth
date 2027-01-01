@@ -68,6 +68,8 @@ pub enum Tick {
     Second,
     /// The next second on the clock of the bar.
     Clock,
+    /// What is on its way to the phone or from it has got further.
+    Count,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -888,6 +890,9 @@ impl App {
             // It has stood still while nobody could see it.
             self.after(Tick::Second, if self.st.second_hand < util::local_now() { 0 } else { 1005 - into as u64 });
         }
+        if !self.waiting(Tick::Count) && self.st.parcels.iter().any(|p| p.count.as_ref().is_some_and(|c| !c.rests())) && self.sees(|p| *p == Pill::Parcel) {
+            self.after(Tick::Count, 0);
+        }
         let light = self.tells_brightness();
         smooth_platform::indicator::replace(light, || self.link.post(Msg::Brightness));
         // When does what the pill shows run out?
@@ -905,9 +910,8 @@ impl App {
             st.code.as_ref().map(|c| c.until),
             st.shot.map(|s| s.until),
             st.gives_way(),
-            st.parcels.last().map(|p| p.new_until),
         ];
-        if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
+        if let Some(t) = ends.into_iter().flatten().chain(st.parcels.iter().map(|p| p.new_until)).filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
@@ -1016,9 +1020,15 @@ impl App {
                 if let (Some(s), Some((_, Slot::Bar(Island::Pill), _))) = (&mut self.st.scrolled, self.hover) {
                     s.1 = s.1.max(now + Duration::from_secs(1));
                 }
+                // So does what has arrived.
+                if let Some((_, Slot::Bar(Island::Pill), _)) = self.hover {
+                    self.st.parcels.iter_mut().filter(|p| p.done).for_each(|p| p.new_until = p.new_until.max(now + Duration::from_secs(1)));
+                }
+                self.st.parcels.retain(|p| !p.gone(now));
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
+            Tick::Count => self.count(),
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Banner => {
@@ -1942,12 +1952,10 @@ impl App {
             Msg::PhoneShot(c) => self.phone_shot(c),
             Msg::PhoneMedia(c) => self.phone_media(c),
             Msg::Giving(id, percent) => self.parcel(id, "", Some(percent)),
-            Msg::Given(id, name, done) => {
+            Msg::Given(id, true) => self.delivered(id),
+            Msg::Given(id, false) => {
                 self.unpack(id);
-                match done {
-                    true => self.say(tr("Sent to your phone"), &name),
-                    false => self.say(tr("That did not work"), tr("Could not connect")),
-                }
+                self.say(tr("That did not work"), tr("Could not connect"));
             }
             Msg::Towns(_, v) => {
                 st.towns = v;
@@ -2291,7 +2299,7 @@ impl App {
         self.sees(|p| *p == Pill::Media)
     }
     /// Can such a thing be seen in the pill of some screen?
-    fn sees(&self, what: impl Fn(&Pill) -> bool) -> bool {
+    pub fn sees(&self, what: impl Fn(&Pill) -> bool) -> bool {
         self.visible && self.screens.iter().any(|s| s.side.shows(Island::Pill) && what(&self.st.pill(s.m.id)))
     }
     /// Whether somebody can see how long it is until an event.
@@ -2704,13 +2712,13 @@ impl App {
         let here = st.moment_on.is_none_or(|m| m == monitor);
         let shot = st.offers(monitor) || here && st.hint.as_ref().is_some_and(|h| h.until > now);
         let song = st.music().is_some() && st.song_news_on(monitor);
-        // What may take minutes is not in the way for all that time.
+        // What may take minutes is not in the way for all that time, only when it begins and when it is done.
         let parcel = st.parcel(monitor).is_some_and(|p| p.new_until > now);
         let typing = here && st.keyboard_until.is_some_and(|t| t > now);
         let level = here && [st.volume_until, st.light.map(|l| l.1)].into_iter().flatten().any(|t| t > now);
         let toast = st.cfg.alerts.card == Corner::Off && st.toast.as_ref().is_some_and(|t| t.until > now);
         let told = st.tells(monitor) && (code || toast);
-        level || (!full || st.cfg.alerts.over_full) && told || !full && (shot || song || typing || parcel)
+        level || (!full || st.cfg.alerts.over_full) && (told || parcel) || !full && (shot || song || typing)
     }
     /// Where the pointer is on the desktop, or where a finger was a moment ago. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {

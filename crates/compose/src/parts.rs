@@ -240,6 +240,40 @@ impl Wave {
     }
 }
 
+/// A line that fills from the left and glides on to how far something is.
+pub struct Run {
+    pub visual: ShapeVisual,
+    props: CompositionPropertySet,
+}
+impl Run {
+    /// `done`: how much of it is filled, 0–1.
+    pub fn new(gfx: &Gfx, r: Rect, col: Color, done: f32) -> Result<Run> {
+        let c = &gfx.compositor;
+        let visual = c.CreateShapeVisual()?;
+        visual.SetSize(v2(r.w, r.h))?;
+        visual.SetOffset(v3(r.x, r.y))?;
+        let props = c.CreatePropertySet()?;
+        props.InsertScalar(h!("done"), done.clamp(0.0, 1.0))?;
+        let geo = c.CreateRoundedRectangleGeometry()?;
+        geo.SetCornerRadius(v2(r.h / 2.0, r.h / 2.0))?;
+        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector2(Max({} * p.done, {}), {})", r.w, r.h, r.h)))?;
+        e.SetReferenceParameter(h!("p"), &props)?;
+        geo.StartAnimation(h!("Size"), &e)?;
+        let s = c.CreateSpriteShapeWithGeometry(&geo)?;
+        s.SetFillBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
+        visual.Shapes()?.Append(&s)?;
+        Ok(Run { visual, props })
+    }
+    /// Be there in `time`, from wherever it is.
+    pub fn to(&self, done: f32, time: Duration) -> Result<()> {
+        let c = self.props.Compositor()?;
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        a.InsertKeyFrameWithEasingFunction(1.0, done.clamp(0.0, 1.0), &c.CreateLinearEasingFunction()?)?;
+        a.SetDuration(span(time.max(Duration::from_millis(1))))?;
+        self.props.StartAnimation(h!("done"), &a)
+    }
+}
+
 /// A line of text too long for its place, passing by with soft edges.
 pub struct Marquee {
     pub visual: SpriteVisual,

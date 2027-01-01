@@ -1,7 +1,9 @@
 //! Springs that can be interrupted at any moment without a jump, and the motion
 //! tokens the shell is built from. No OS code.
 
+mod count;
 mod drawn;
+pub use count::Count;
 pub use drawn::AWAY;
 use drawn::*;
 pub use drawn::{Curve, Ease};

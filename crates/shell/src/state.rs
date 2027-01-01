@@ -20,6 +20,7 @@ use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::{Aside, Task};
 use smooth_core::usage::Plan;
 use smooth_core::Rect;
+use smooth_motion::Count;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::{Cell, RefCell};
@@ -592,9 +593,11 @@ pub struct Parcel {
     pub id: u64,
     pub name: String,
     /// How much is done, if anybody knows.
-    pub percent: Option<u8>,
+    pub count: Option<Count>,
+    /// It has arrived. That is news like any other, and goes as soon.
+    pub done: bool,
     pub since: Instant,
-    /// Until then the pill comes out for it where the bar is hidden.
+    /// Until then the pill comes out for it where the bar is hidden. What is done is gone after that.
     pub new_until: Instant,
     /// The screen that tells about it; none if all of them do.
     pub on: Option<isize>,
@@ -603,11 +606,18 @@ pub struct Parcel {
 pub const FROM_PHONE: u64 = 0;
 impl Parcel {
     pub fn what(&self) -> &'static str {
-        if self.id == FROM_PHONE {
-            tr("Copying from your phone")
-        } else {
-            tr("Sending to your phone")
+        match (self.id == FROM_PHONE, self.done) {
+            (true, false) => tr("Copying from your phone"),
+            (true, true) => tr("Copied from your phone"),
+            (false, false) => tr("Sending to your phone"),
+            (false, true) => tr("Sent to your phone"),
         }
+    }
+    pub fn percent(&self) -> Option<u8> {
+        self.count.as_ref().map(Count::number)
+    }
+    pub fn gone(&self, now: Instant) -> bool {
+        self.done && self.new_until <= now
     }
 }
 /// What the pill is showing while closed; the first that applies.
@@ -1400,7 +1410,8 @@ impl State {
     }
     /// The newest of the parcels that this screen tells about.
     pub fn parcel(&self, monitor: isize) -> Option<&Parcel> {
-        self.parcels.iter().rfind(|p| p.on.is_none_or(|m| m == monitor))
+        let now = Instant::now();
+        self.parcels.iter().rfind(|p| !p.gone(now) && p.on.is_none_or(|m| m == monitor))
     }
     /// The camera of the phone, if this screen has the island for it.
     pub fn filming(&self, monitor: isize) -> Option<os::phone::camera::Live> {
@@ -1446,7 +1457,7 @@ impl State {
             Pill::Toast
         } else if self.tells(monitor) && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.music().is_some() && self.song_news_on(monitor) {
+        } else if self.music().is_some() && self.song_news_on(monitor) && self.parcel(monitor).is_none() {
             Pill::Media
         } else {
             self.pill_rest(monitor)
@@ -1509,7 +1520,7 @@ impl State {
     /// What the pill of an upright bar tells in full once, and then in short. `None`: nothing, or something that says so itself.
     pub fn pill_news(&self) -> Option<String> {
         if let Some(p) = self.parcels.last() {
-            return Some(format!("parcel{}", p.id));
+            return Some(format!("parcel{}{}", p.id, p.done));
         }
         match self.pill_lasting() {
             Pill::Timer => self.timer.as_ref().map(|t| format!("timer{}{}", t.focus, t.total)),
@@ -1865,13 +1876,21 @@ pub mod tests {
     fn a_parcel_leaves_the_other_screens_alone() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let now = Instant::now();
-        let parcel = |id, on| Parcel { id, name: format!("{id}.mp4"), percent: Some(10), since: now, new_until: now, on };
+        let parcel = |id, on| Parcel { id, name: format!("{id}.mp4"), count: None, done: false, since: now, new_until: now, on };
         st.parcels = vec![parcel(1, Some(1))];
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Parcel, Pill::Idle]);
         st.parcels.push(parcel(2, Some(2)));
         assert_eq!([1, 2].map(|m| st.parcel(m).map(|p| p.id)), [Some(1), Some(2)]);
         st.parcels = vec![parcel(1, None)];
         assert_eq!([st.pill(1), st.pill(2)], [Pill::Parcel, Pill::Parcel]);
+        // It comes before the music, also when that has just changed, until what is done has been told.
+        st.track = Some(track("player", true));
+        st.song_until = Some(now + Duration::from_secs(60));
+        assert_eq!(st.pill(1), Pill::Parcel);
+        (st.parcels[0].done, st.parcels[0].new_until) = (true, now + Duration::from_secs(60));
+        assert_eq!((st.pill(1), st.parcel(1).map(|p| p.what())), (Pill::Parcel, Some("Sent to your phone")));
+        st.parcels[0].new_until = now;
+        assert_eq!(st.pill(1), Pill::Media);
     }
     #[test]
     fn a_screenshot_is_offered_where_it_was_taken() {

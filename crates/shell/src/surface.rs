@@ -5,7 +5,7 @@ use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, sunk, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views::{self, topic, Still};
 use smooth_compose::glass::{dim, fade, go, scale, zoom, Line, Slide, Stroke};
-use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Verse, Wave};
+use smooth_compose::parts::{glide, push, soft_edges, Caret, Frame, Lens, Marquee, Run, Verse, Wave};
 use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
 use smooth_compose::tabs::{below, Tabs};
@@ -533,6 +533,7 @@ pub struct Page {
     focus: Option<Frame>,
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
+    run: Option<(Rect, Color, Run)>,
     marquee: Option<(Rect, String, Marquee)>,
     verse: Option<(Rect, String, Verse)>,
     sprites: HashMap<String, Live>,
@@ -588,6 +589,7 @@ impl Page {
             focus: None,
             caret: None,
             wave: None,
+            run: None,
             marquee: None,
             verse: None,
             sprites: HashMap::new(),
@@ -986,6 +988,23 @@ impl Page {
                 }
             }
         }
+        let run = self.out.run.map(|(r, c, done)| (px(r, k), c, done));
+        if self.run.as_ref().map(|w| (w.0, w.1)) != run.map(|w| (w.0, w.1)) {
+            let had = self.run.take();
+            // Where the island has only become wider it is the same line.
+            let soft = soft && (had.is_none() || run.is_none());
+            if let Some(w) = had {
+                self.part_out(cx, w.2.visual.cast()?, soft)?;
+            }
+            if let Some((r, c, done)) = run {
+                let w = Run::new(cx.gfx, r, c, done)?;
+                if soft {
+                    fade(&w.visual, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                }
+                kids.InsertAtTop(&w.visual)?;
+                self.run = Some((r, c, w));
+            }
+        }
         match self.out.marquee.clone() {
             Some((r, t, s)) => {
                 let r = px(r, k);
@@ -1232,6 +1251,12 @@ impl Page {
     pub fn levels(&self, v: &[f32; 5], time: Duration) {
         if let Some(w) = &self.wave {
             let _ = w.2.set(v, time);
+        }
+    }
+    /// How much is done, in `time`.
+    pub fn run(&self, done: f32, time: Duration) {
+        if let Some(w) = &self.run {
+            let _ = w.2.to(done, time);
         }
     }
     pub fn has_wave(&self) -> bool {

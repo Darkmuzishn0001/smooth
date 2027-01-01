@@ -123,8 +123,8 @@ pub enum Msg {
     PhoneShot(Copied),
     /// So many percent of these files are on their way there.
     Giving(u64, u8),
-    /// They were sent: what they are called, and whether they arrived.
-    Given(u64, String, bool),
+    /// They were sent, and this is whether they arrived.
+    Given(u64, bool),
     Events(u64, Vec<Event>),
     Github(u64, Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
@@ -287,7 +287,7 @@ pub fn give_phone(link: &Link, id: u64, name: String, files: Vec<String>) {
     let words = [tr("Sending to your phone").into(), tr("Sent to your phone").into()];
     thread("to the phone", move || {
         let done = os::phone::files::give(&files, &name, &words, |percent| link.send(Msg::Giving(id, percent)));
-        link.send(Msg::Given(id, name, done.is_ok()));
+        link.send(Msg::Given(id, done.is_ok()));
     });
 }
 /// The longer side of a picture that is looked at closely.

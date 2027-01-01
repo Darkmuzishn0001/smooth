@@ -23,6 +23,7 @@ use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::tasks::{Aside, Task};
 use smooth_core::usage::{Money, Plan, Window};
 use smooth_core::{rect, Rect};
+use smooth_motion::Count;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::rc::Rc;
@@ -576,7 +577,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "louder" => (st.volume_until, st.louder) = (Some(soon), st.tasks.iter().find(|t| !t.windows.is_empty()).map(|t| (t.id.clone(), 0.4))),
                     "keyboard" => st.keyboard_until = Some(soon),
                     "caps" => st.hint = Some(Hint { glyph: g::KEYBOARD, what: "Caps Lock".into(), how: tr("On"), until: soon }),
-                    "parcel" => st.parcels.push(Parcel { id: 1, name: "Holiday in Lisbon.mp4".into(), percent: Some(42), since: Instant::now(), new_until: soon, on: None }),
+                    "parcel-done" => st.parcels.push(Parcel { id: 1, name: "Holiday in Lisbon.mp4".into(), count: Some(counted(100)), done: true, since: Instant::now(), new_until: soon, on: None }),
+                    "parcel" => st.parcels.push(Parcel { id: 1, name: "Holiday in Lisbon.mp4".into(), count: Some(counted(42)), done: false, since: Instant::now(), new_until: soon, on: None }),
                     "send" => st.sending = Some(1),
                     "output" => st.hint = Some(Hint { glyph: g::HEADPHONES, what: "Headphones (WH-900)".into(), how: "", until: soon }),
                     "light" => st.light = Some((0.7, soon)),
@@ -802,6 +804,17 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     p.stroke(r, radius, if st.pal.edge.is_some() { 2.0 } else { 1.0 }, st.pal.rim.0);
 }
 
+/// As if so many percent were done.
+fn counted(percent: u8) -> Count {
+    let now = Instant::now();
+    let mut c = Count::new(now);
+    c.report(now, percent as f32);
+    if percent == 100 {
+        c.finish(now);
+    }
+    c.jump(now);
+    c
+}
 /// One view the way the compositor would show it.
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f32) -> Out {
     let mut out = Out::default();
@@ -824,6 +837,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f3
                 let h = r.h * [0.45, 0.8, 1.0, 0.6, 0.3][i];
                 p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
             }
+        }
+        if let Some((r, c, done)) = out.run {
+            p.fill(rect(r.x, r.y, (r.w * done).max(r.h), r.h), r.h / 2.0, c);
         }
         for (r, t, s) in out.marquee.iter().chain(&out.verse) {
             p.mirror(st.rtl);

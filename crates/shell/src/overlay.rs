@@ -1331,6 +1331,11 @@ impl Overlay {
             s.page.levels(v, time);
         }
     }
+    pub fn run(&self, done: f32, time: Duration) {
+        for (_, s) in &self.bar {
+            s.page.run(done, time);
+        }
+    }
     pub fn has_wave(&self) -> bool {
         self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave())
     }

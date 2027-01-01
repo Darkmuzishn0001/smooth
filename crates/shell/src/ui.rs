@@ -251,6 +251,8 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
+    /// A line that shows how much is done, 0–1, and goes on by itself.
+    pub run: Option<(Rect, Color, f32)>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
@@ -281,6 +283,7 @@ impl Out {
         self.pin_cells.iter_mut().chain(&mut self.leaves).chain(&mut self.caret).chain(&mut self.centre).for_each(flip);
         self.body.iter_mut().chain(&mut self.day).chain(&mut self.ring).for_each(|b| flip(&mut b.0));
         self.wave.iter_mut().for_each(|w| flip(&mut w.0));
+        self.run.iter_mut().for_each(|w| flip(&mut w.0));
         self.marquee.iter_mut().chain(&mut self.verse).for_each(|t| flip(&mut t.0));
     }
 }
@@ -725,6 +728,13 @@ pub mod tests {
             self.gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, paint).unwrap();
             out
         }
+    }
+    #[test]
+    fn a_line_goes_on_by_itself() -> windows::core::Result<()> {
+        let easel = Easel::new();
+        let line = smooth_compose::parts::Run::new(&easel.gfx, rect(20.0, 40.0, 200.0, 2.0), Color::WHITE, 0.4)?;
+        line.to(0.5, std::time::Duration::from_millis(100))?;
+        line.to(1.5, std::time::Duration::ZERO)
     }
     pub fn state() -> State {
         State::new(Default::default(), smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None })
