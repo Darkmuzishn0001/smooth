@@ -959,3 +959,5 @@ They keep the same room on every side = 四周保持相同的间距
 Calendar app = 日历应用
 A click on an event opens it there = 点击日程即可在其中打开
 Phone audio = 手机音频
+Share the clipboard with your phone = 与手机共享剪贴板
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = 仅限文本，直接通过你的 Wi-Fi 传送。Android 需要开启无线调试

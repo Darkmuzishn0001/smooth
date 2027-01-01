@@ -962,3 +962,5 @@ They keep the same room on every side = Na vseh straneh ohranijo enak prostor
 Calendar app = Aplikacija za koledar
 A click on an event opens it there = Klik na dogodek ga odpre tam
 Phone audio = Zvok telefona
+Share the clipboard with your phone = Deli odložišče s telefonom
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Samo besedilo, neposredno prek vašega Wi-Fi-ja. Android za to potrebuje brezžično odpravljanje napak

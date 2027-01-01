@@ -960,3 +960,5 @@ They keep the same room on every side = Neil jääb igale poole sama palju ruumi
 Calendar app = Kalendrirakendus
 A click on an event opens it there = Sündmusel klõpsamine avab selle seal
 Phone audio = Telefoni heli
+Share the clipboard with your phone = Jaga lõikelauda telefoniga
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Ainult tekst, otse sinu Wi-Fi kaudu. Android vajab selleks juhtmevaba silumist

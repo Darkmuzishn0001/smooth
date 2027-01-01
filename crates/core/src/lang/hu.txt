@@ -957,3 +957,5 @@ They keep the same room on every side = Minden oldalon ugyanannyi hely marad
 Calendar app = Naptáralkalmazás
 A click on an event opens it there = Az eseményre kattintva ott nyílik meg
 Phone audio = Telefon hangja
+Share the clipboard with your phone = Vágólap megosztása a telefonnal
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Csak szöveg, közvetlenül a Wi-Fi-n. Az Androidnak ehhez vezeték nélküli hibakeresés kell

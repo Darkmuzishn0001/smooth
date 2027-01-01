@@ -957,3 +957,5 @@ They keep the same room on every side = Со всех сторон остаёт�
 Calendar app = Приложение календаря
 A click on an event opens it there = Щелчок по событию открывает его там
 Phone audio = Звук телефона
+Share the clipboard with your phone = Общий буфер обмена с телефоном
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Только текст, напрямую через ваш Wi-Fi. Android нужна для этого отладка по Wi-Fi

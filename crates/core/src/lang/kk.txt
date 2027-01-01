@@ -961,3 +961,5 @@ They keep the same room on every side = Әр жағында бірдей оры�
 Calendar app = Күнтізбе қолданбасы
 A click on an event opens it there = Оқиғаны басқанда ол сонда ашылады
 Phone audio = Телефон дыбысы
+Share the clipboard with your phone = Алмасу буферін телефонмен бөлісу
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Тек мәтін, тікелей Wi-Fi арқылы. Android үшін сымсыз жөндеу керек

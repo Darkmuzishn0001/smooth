@@ -962,3 +962,5 @@ They keep the same room on every side = Na všetkých stranách im ostane rovnak
 Calendar app = Aplikácia kalendára
 A click on an event opens it there = Kliknutie na udalosť ju tam otvorí
 Phone audio = Zvuk telefónu
+Share the clipboard with your phone = Zdieľať schránku s telefónom
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Iba text, priamo cez vašu Wi-Fi. Android na to potrebuje bezdrôtové ladenie

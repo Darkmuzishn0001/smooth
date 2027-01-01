@@ -247,7 +247,7 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
     pub stats: Sender<Option<stats::Ask>>,
-    pub clips: Sender<()>,
+    pub clips: Sender<bool>,
     pub loader: Loader,
 }
 impl Services {
@@ -617,6 +617,7 @@ impl App {
         }
         a.look_at_keyboard();
         a.look_for_drives();
+        a.share_clipboard();
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -1255,8 +1256,9 @@ impl App {
             }
             Ev::Shell(code, h) => self.shell(code, h),
             Ev::Clipboard => {
-                if self.st.cfg.feeds.clipboard {
-                    let _ = self.to.clips.send(());
+                let f = &self.st.cfg.feeds;
+                if f.clipboard || f.phone {
+                    let _ = self.to.clips.send(f.clipboard);
                 }
             }
             Ev::Settings(what) => {
@@ -1915,7 +1917,7 @@ impl App {
             }
             Msg::Here(..) => self.say(tr("Windows does not tell where you are"), tr("Allow location access for desktop apps")),
             Msg::Phone(p) => {
-                st.phone = if p == Phone::On { p } else { Phone::Off };
+                st.phone = if matches!(p, Phone::On | Phone::Connecting) { p } else { Phone::Off };
                 self.dirty |= topic::POWER;
                 match p {
                     Phone::Failed => self.say(tr("Phone audio"), tr("Could not connect")),
@@ -1926,6 +1928,7 @@ impl App {
                     _ => {}
                 }
             }
+            Msg::PhoneCopied(t) => self.phone_copied(t),
             Msg::Towns(_, v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -3654,6 +3657,9 @@ impl App {
         }
         if was.weather.air != now.weather.air {
             self.later(Tick::Weather, 0);
+        }
+        if was.feeds.phone != now.feeds.phone {
+            self.share_clipboard();
         }
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();

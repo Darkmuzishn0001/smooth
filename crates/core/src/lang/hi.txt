@@ -956,3 +956,5 @@ They keep the same room on every side = हर तरफ़ उतनी ही 
 Calendar app = कैलेंडर ऐप
 A click on an event opens it there = इवेंट पर क्लिक करने से वह वहाँ खुलता है
 Phone audio = फ़ोन का ऑडियो
+Share the clipboard with your phone = फ़ोन के साथ क्लिपबोर्ड साझा करें
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = केवल टेक्स्ट, सीधे आपके Wi-Fi से। इसके लिए Android में वायरलेस डीबगिंग चाहिए

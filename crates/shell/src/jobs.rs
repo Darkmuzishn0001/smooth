@@ -111,6 +111,8 @@ pub enum Msg {
     Here(u64, Option<(f64, f64)>),
     /// What has become of the sound of the phone.
     Phone(smooth_platform::phone::Phone),
+    /// This was copied on the phone.
+    PhoneCopied(String),
     Events(u64, Vec<Event>),
     Github(u64, Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
@@ -204,17 +206,19 @@ pub struct Copied {
 }
 
 /// Reads what was copied, when told that something was. Programs may take their time to hand it over,
-/// and a big picture takes a while to save.
-pub fn clips(link: &Link) -> Sender<()> {
-    let (tx, rx) = channel::<()>();
+/// and a big picture takes a while to save. Told `false`, nobody keeps it, and only text is of use.
+pub fn clips(link: &Link) -> Sender<bool> {
+    let (tx, rx) = channel::<bool>();
     let link = link.clone();
     thread("clipboard", move || {
         let (reader, mut sequence) = (os::clipboard::reader(), 0);
-        while rx.recv().is_ok() {
+        while let Ok(mut keep) = rx.recv() {
             // Some programs clear it first and open it again to fill it, and would find us in the way.
             std::thread::sleep(Duration::from_millis(20));
             // Of several in a row only the last is still there.
-            while rx.try_recv().is_ok() {}
+            while let Ok(k) = rx.try_recv() {
+                keep = k;
+            }
             // What we copied ourselves is already where it belongs.
             if os::clipboard::owner() == link.host {
                 continue;
@@ -225,6 +229,7 @@ pub fn clips(link: &Link) -> Sender<()> {
             let plain = |kind| Some(Copied { kind, picture: None, small: None });
             let c = os::clipboard::read_changed(reader, &mut sequence).and_then(|c| match c {
                 os::clipboard::Clip::Text(t) => plain(StashKind::Text(t)),
+                _ if !keep => None,
                 os::clipboard::Clip::Files(f) => plain(StashKind::Files(f)),
                 os::clipboard::Clip::Image(p) => keep_picture(&p, None, shot()),
                 os::clipboard::Clip::Png(b) => keep_picture(&os::image::decode(&b, 0).ok()?, Some(&b), shot()),

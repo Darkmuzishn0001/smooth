@@ -959,3 +959,5 @@ They keep the same room on every side = Jaraknya tetap sama di setiap sisi
 Calendar app = Aplikasi kalender
 A click on an event opens it there = Klik pada acara membukanya di sana
 Phone audio = Audio ponsel
+Share the clipboard with your phone = Bagikan papan klip dengan ponsel
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Hanya teks, langsung lewat Wi-Fi Anda. Android memerlukan proses debug nirkabel

@@ -965,3 +965,5 @@ They keep the same room on every side = تبقى المسافة نفسها حو�
 Calendar app = تطبيق التقويم
 A click on an event opens it there = النقر على موعد يفتحه هناك
 Phone audio = صوت الهاتف
+Share the clipboard with your phone = مشاركة الحافظة مع هاتفك
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = النص فقط، مباشرةً عبر شبكة Wi-Fi لديك. يحتاج Android إلى تصحيح الأخطاء اللاسلكي لذلك

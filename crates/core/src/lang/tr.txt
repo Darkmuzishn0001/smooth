@@ -960,3 +960,5 @@ They keep the same room on every side = Her yanda aynı boşluk kalır
 Calendar app = Takvim uygulaması
 A click on an event opens it there = Bir etkinliğe tıklamak onu orada açar
 Phone audio = Telefon sesi
+Share the clipboard with your phone = Panoyu telefonla paylaş
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Yalnızca metin, doğrudan kendi Wi-Fi ağınız üzerinden. Android bunun için kablosuz hata ayıklama ister

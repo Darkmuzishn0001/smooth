@@ -75,7 +75,7 @@ under *Notifications*.
 **Quick settings** hold Wi-Fi, Bluetooth with the batteries of your devices, sound output, a volume for every app, brightness
 (external monitors too), power mode, colour picker, night light, and the icons other programs keep in the notification area.
 The tiles can be chosen and put in order under *Settings → Quick settings*, where more of them wait: dark mode, airplane mode,
-hotspot, VPN, battery saver, muting the microphones, playing the sound of your phone here over Bluetooth, and what a second screen shows, as with <kbd>Win</kbd>+<kbd>P</kbd>.
+hotspot, VPN, battery saver, muting the microphones, playing the sound of your phone here over Wi-Fi or Bluetooth, and what a second screen shows, as with <kbd>Win</kbd>+<kbd>P</kbd>.
 While a USB stick, a card or an external disk is plugged in, it has a line there to open or eject it.
 
 **The language of the keyboard** stands next to them as soon as you have more than one: a click opens the list, the wheel
@@ -235,7 +235,8 @@ else talks to the network only once you switch it on:
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else, encrypted for your Windows account; a picture
 you drag out or open is an ordinary file from then on. The list can be switched off, and
-leaves out what password managers mark as private, and text that looks like an access key. AI plan limits come from files T3 Code, the Claude app, Codex and, if you
+leaves out what password managers mark as private, and text that looks like an access key. Text goes
+to your phone, and comes from it, only if you switch that on. AI plan limits come from files T3 Code, the Claude app, Codex and, if you
 switch it on, Orca keep on your computer and from the status line of Claude Code, which you can connect and disconnect in the settings. If you allow it there, Smooth
 also starts Claude Code and Codex now and then, hidden, to ask them how much is left. They use their own sign-in; Smooth never signs in anywhere,
 and never reads the keys of another program. The pictures of people in notifications come from the list of notifications Windows keeps, which

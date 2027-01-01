@@ -961,3 +961,5 @@ They keep the same room on every side = Mọi phía vẫn giữ khoảng trống
 Calendar app = Ứng dụng lịch
 A click on an event opens it there = Nhấp vào sự kiện để mở ở đó
 Phone audio = Âm thanh điện thoại
+Share the clipboard with your phone = Chia sẻ bảng nhớ tạm với điện thoại
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Chỉ văn bản, trực tiếp qua Wi-Fi của bạn. Android cần gỡ lỗi không dây

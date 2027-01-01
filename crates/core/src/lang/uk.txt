@@ -961,3 +961,5 @@ They keep the same room on every side = З кожного боку в них л�
 Calendar app = Застосунок календаря
 A click on an event opens it there = Клацання події відкриває її там
 Phone audio = Звук телефона
+Share the clipboard with your phone = Спільний буфер обміну з телефоном
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Лише текст, напряму через ваш Wi-Fi. Android потребує для цього налагодження через Wi-Fi

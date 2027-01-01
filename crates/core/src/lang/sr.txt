@@ -963,3 +963,5 @@ They keep the same room on every side = Sa svake strane zadržavaju isti razmak
 Calendar app = Aplikacija za kalendar
 A click on an event opens it there = Klik na događaj otvara ga tamo
 Phone audio = Zvuk telefona
+Share the clipboard with your phone = Deli klipbord sa telefonom
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Samo tekst, direktno preko vašeg Wi-Fi-ja. Androidu je za to potrebno bežično otklanjanje grešaka

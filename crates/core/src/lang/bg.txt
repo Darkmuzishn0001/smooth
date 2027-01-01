@@ -963,3 +963,5 @@ They keep the same room on every side = Запазват еднакво мяст
 Calendar app = Приложение за календар
 A click on an event opens it there = Щракване върху събитие го отваря там
 Phone audio = Звук от телефона
+Share the clipboard with your phone = Споделяне на клипборда с телефона
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Само текст, направо през вашия Wi-Fi. Android изисква безжично отстраняване на грешки

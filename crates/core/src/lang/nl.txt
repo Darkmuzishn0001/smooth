@@ -961,3 +961,5 @@ They keep the same room on every side = Ze houden aan elke kant evenveel ruimte
 Calendar app = Agenda-app
 A click on an event opens it there = Een klik op een afspraak opent die daar
 Phone audio = Telefoongeluid
+Share the clipboard with your phone = Klembord delen met je telefoon
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Alleen tekst, rechtstreeks via je wifi. Android heeft er draadloze foutopsporing voor nodig

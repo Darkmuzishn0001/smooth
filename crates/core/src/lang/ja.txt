@@ -959,3 +959,5 @@ They keep the same room on every side = どの側にも同じ余白が残りま�
 Calendar app = カレンダーアプリ
 A click on an event opens it there = 予定をクリックするとそこで開きます
 Phone audio = スマホの音声
+Share the clipboard with your phone = クリップボードをスマホと共有
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = テキストのみ、お使いの Wi-Fi で直接送ります。Android のワイヤレス デバッグが必要です

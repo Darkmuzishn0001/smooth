@@ -961,3 +961,5 @@ They keep the same room on every side = Niille jää yhtä paljon tilaa joka puo
 Calendar app = Kalenterisovellus
 A click on an event opens it there = Tapahtuman napsautus avaa sen siellä
 Phone audio = Puhelimen ääni
+Share the clipboard with your phone = Jaa leikepöytä puhelimen kanssa
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Vain teksti, suoraan Wi-Fi-verkossasi. Android vaatii siihen langattoman virheenkorjauksen

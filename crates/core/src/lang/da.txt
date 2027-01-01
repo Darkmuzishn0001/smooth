@@ -960,3 +960,5 @@ They keep the same room on every side = De beholder samme plads på alle sider
 Calendar app = Kalenderapp
 A click on an event opens it there = Et klik på en begivenhed åbner den der
 Phone audio = Telefonlyd
+Share the clipboard with your phone = Del udklipsholderen med din telefon
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Kun tekst, direkte over dit Wi-Fi. Android kræver trådløs fejlretning til det

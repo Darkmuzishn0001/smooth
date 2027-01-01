@@ -1,5 +1,7 @@
-//! The sound of a phone on this computer, as over a Bluetooth speaker. Windows plays it on the output that is in use, for
-//! as long as somebody holds on to the connection.
+//! The sound of a phone on this computer: over Wi-Fi if it can be, and otherwise as over a Bluetooth speaker. That one Windows
+//! plays on the output that is in use, for as long as somebody holds on to the connection.
+pub mod wifi;
+
 use crate::Post;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -43,9 +45,15 @@ pub fn stop() {
     swap(None, None);
 }
 
-/// Connect to the first paired phone that answers. It takes a few seconds. `post` also tells when it leaves later on.
+/// Connect to the first paired phone that answers. It takes a few seconds, and over Wi-Fi as long as it plays. `post` also tells
+/// when it leaves later on.
 pub fn play(post: Post<Phone>) {
     let Some(turn) = swap(None, None) else { return };
+    match wifi::play(&|| wanted(turn), &|on| post(if on { Phone::On } else { Phone::Connecting })) {
+        wifi::End::Never => {}
+        wifi::End::Lost => return post(Phone::Failed),
+        wifi::End::Done => return,
+    }
     let phones = || DeviceInformation::FindAllAsyncAqsFilter(&Connection::GetDeviceSelector()?)?.join();
     let phones: Vec<_> = phones().map_or(vec![], |all| all.into_iter().collect());
     let answers = phones.iter().any(|p| p.Id().and_then(|id| open(&id, turn, &post)).unwrap_or(false));

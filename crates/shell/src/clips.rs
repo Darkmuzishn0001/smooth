@@ -2,7 +2,7 @@
 //! a screenshot in the pill.
 use crate::app::{file, App, Tick};
 use crate::icons::BIG;
-use crate::jobs::Copied;
+use crate::jobs::{Copied, Msg};
 use crate::overlay::Slot;
 use crate::state::*;
 use crate::surface::Place;
@@ -18,6 +18,7 @@ use smooth_core::rect;
 use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_platform::image::Pixels;
+use smooth_platform::phone::wifi;
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -86,6 +87,26 @@ impl App {
         let f = &self.st.cfg.feeds;
         f.clipboard && !(f.skip_secrets && looks_secret(t))
     }
+    /// Give the phone what is copied here, and take what is copied there, or no longer.
+    pub fn share_clipboard(&self) {
+        if !self.st.cfg.feeds.phone || self.run.hands_off {
+            wifi::unshare();
+            return;
+        }
+        wifi::share(self.link.post(Msg::PhoneCopied));
+    }
+    /// The same text can now be pasted on the phone.
+    pub fn to_phone(&self, t: &str) {
+        let f = &self.st.cfg.feeds;
+        if f.phone && !(f.skip_secrets && looks_secret(t)) {
+            wifi::send(t);
+        }
+    }
+    pub fn phone_copied(&mut self, t: String) {
+        if self.st.cfg.feeds.phone && clipboard::write(self.link_host(), &clipboard::Clip::Text(t.clone())) && self.remembers(&t) {
+            self.keep(StashKind::Text(t));
+        }
+    }
     /// Something was copied somewhere.
     pub fn copied(&mut self, c: Copied) {
         // A code that was just offered is already there.
@@ -93,6 +114,9 @@ impl App {
             if *t == code.digits {
                 return;
             }
+        }
+        if let StashKind::Text(t) = &c.kind {
+            self.to_phone(t);
         }
         if !self.remembers(if let StashKind::Text(t) = &c.kind { t } else { "" }) {
             return;
@@ -301,7 +325,10 @@ impl App {
         }
         let clip = match k {
             StashKind::Code { code, .. } => return clipboard::write_secret(self.link_host(), code),
-            StashKind::Text(t) => Some(clipboard::Clip::Text(t.clone())),
+            StashKind::Text(t) => {
+                self.to_phone(t);
+                Some(clipboard::Clip::Text(t.clone()))
+            }
             StashKind::Files(f) => {
                 Some(f.iter().inspect(|f| vault::lend(f)).filter(|f| std::path::Path::new(f).exists()).cloned().collect::<Vec<_>>()).filter(|f| !f.is_empty()).map(clipboard::Clip::Files)
             }

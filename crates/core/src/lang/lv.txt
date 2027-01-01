@@ -962,3 +962,5 @@ They keep the same room on every side = No visām pusēm tām paliek vienāda vi
 Calendar app = Kalendāra lietotne
 A click on an event opens it there = Klikšķis uz notikuma atver to tur
 Phone audio = Tālruņa skaņa
+Share the clipboard with your phone = Kopīgot starpliktuvi ar tālruni
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Tikai teksts, tieši jūsu Wi-Fi tīklā. Android tam vajag bezvadu atkļūdošanu

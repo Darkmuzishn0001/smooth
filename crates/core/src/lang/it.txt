@@ -955,3 +955,5 @@ They keep the same room on every side = Mantengono lo stesso spazio su ogni lato
 Calendar app = App del calendario
 A click on an event opens it there = Un clic su un evento lo apre lì
 Phone audio = Audio telefono
+Share the clipboard with your phone = Condividi gli appunti con il telefono
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Solo testo, direttamente tramite il tuo Wi-Fi. Android richiede il debug wireless

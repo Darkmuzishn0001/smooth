@@ -965,3 +965,5 @@ They keep the same room on every side = از هر طرف همان فاصله ر�
 Calendar app = برنامهٔ تقویم
 A click on an event opens it there = کلیک روی رویداد آن را آنجا باز می‌کند
 Phone audio = صدای تلفن
+Share the clipboard with your phone = اشتراک کلیپ‌بورد با تلفن
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = فقط متن، مستقیم از طریق Wi-Fi شما. Android برای این کار به اشکال‌زدایی بی‌سیم نیاز دارد

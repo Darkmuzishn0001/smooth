@@ -973,6 +973,7 @@ impl App {
         if self.run.hands_off {
             return true;
         }
+        self.to_phone(t);
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
     fn copy_code(&self, t: &str) -> bool {

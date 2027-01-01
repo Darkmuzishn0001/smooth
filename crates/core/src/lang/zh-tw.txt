@@ -959,3 +959,5 @@ They keep the same room on every side = 四周保持相同的間距
 Calendar app = 行事曆應用程式
 A click on an event opens it there = 點擊活動即可在其中開啟
 Phone audio = 手機音訊
+Share the clipboard with your phone = 與手機共用剪貼簿
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = 僅限文字，直接透過你的 Wi-Fi 傳送。Android 需要開啟無線偵錯

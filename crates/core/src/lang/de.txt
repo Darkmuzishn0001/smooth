@@ -956,3 +956,5 @@ They keep the same room on every side = So bleibt ringsum gleich viel Platz
 Calendar app = Kalender-App
 A click on an event opens it there = Ein Klick auf einen Termin öffnet ihn dort
 Phone audio = Handy-Ton
+Share the clipboard with your phone = Zwischenablage mit dem Handy teilen
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Nur Text, direkt über dein WLAN. Android braucht dafür Debugging über WLAN

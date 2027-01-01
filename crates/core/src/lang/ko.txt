@@ -958,3 +958,5 @@ They keep the same room on every side = 모든 쪽의 여백이 같게 유지됩
 Calendar app = 캘린더 앱
 A click on an event opens it there = 일정을 클릭하면 그 앱에서 열립니다
 Phone audio = 휴대폰 오디오
+Share the clipboard with your phone = 휴대폰과 클립보드 공유
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = 텍스트만 Wi-Fi로 직접 보냅니다. Android의 무선 디버깅이 필요합니다

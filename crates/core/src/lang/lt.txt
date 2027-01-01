@@ -962,3 +962,5 @@ They keep the same room on every side = Iš visų pusių joms lieka tiek pat vie
 Calendar app = Kalendoriaus programa
 A click on an event opens it there = Spustelėjus įvykį, jis atveriamas ten
 Phone audio = Telefono garsas
+Share the clipboard with your phone = Bendrinti iškarpinę su telefonu
+Text only, straight over your Wi-Fi. Android needs wireless debugging for it = Tik tekstas, tiesiai per jūsų Wi-Fi. Android tam reikia belaidžio derinimo
