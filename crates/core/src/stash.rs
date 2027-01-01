@@ -75,13 +75,16 @@ impl Sort {
 }
 
 impl StashItem {
-    /// The picture that stands for it: itself, or the first one among copied files.
+    /// The picture that stands for it: itself, or the first one among copied files. Without one a video will do.
     pub fn face(&self) -> Option<&str> {
         match &self.kind {
             StashKind::Image(p) => Some(p),
-            StashKind::Files(f) => f.iter().find(|f| is_picture(f)).map(String::as_str),
+            StashKind::Files(f) => f.iter().find(|f| is_picture(f)).or_else(|| f.iter().find(|f| is_video(f))).map(String::as_str),
             _ => None,
         }
+    }
+    fn pictured(&self) -> bool {
+        self.face().is_some_and(|f| !is_video(f))
     }
     pub fn shot(&self) -> bool {
         self.picture.is_some_and(|p| p.shot)
@@ -113,7 +116,7 @@ impl StashItem {
     pub fn is(&self, s: Sort) -> bool {
         match s {
             Sort::All => true,
-            Sort::Pictures => self.face().is_some(),
+            Sort::Pictures => self.pictured(),
             Sort::Texts => matches!(self.kind, StashKind::Text(_) | StashKind::Code { .. }),
             Sort::Files => matches!(self.kind, StashKind::Files(_)),
         }
@@ -127,7 +130,7 @@ impl StashItem {
             StashKind::Code { code, from } => format!("{code}\n{from}\ncode\n{}", tr("Code")),
             StashKind::Image(_) => String::new(),
         };
-        if self.face().is_some() {
+        if self.pictured() {
             t += &format!("\npicture\n{}", tr("Picture"));
         }
         if self.shot() {
@@ -195,10 +198,16 @@ pub fn read_text(lines: &[String]) -> String {
     lines.iter().map(joined).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\r\n")
 }
 
+fn ending(path: &str) -> Option<String> {
+    path.rsplit(['\\', '/']).next().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase())
+}
+/// Is this file a video, by its name?
+pub fn is_video(path: &str) -> bool {
+    matches!(ending(path).as_deref(), Some("mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "3gp" | "mpg" | "mpeg"))
+}
 /// Is this file a picture, by its name?
 pub fn is_picture(path: &str) -> bool {
-    let end = path.rsplit(['\\', '/']).next().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_ascii_lowercase());
-    matches!(end.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "avif" | "ico"))
+    matches!(ending(path).as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "avif" | "ico"))
 }
 
 /// Did a picture on the clipboard come from a program that takes screenshots? Windows does some of it
@@ -500,6 +509,9 @@ mod tests {
         assert!(of(text("#7aa2f7")).color().is_some() && of(text("#7aa2f")).color().is_none() && of(text("#general")).color().is_none());
         assert_eq!(of(text("  one\r\n\ttwo  ")).line(), "one two");
         assert_eq!(of(StashKind::Files(vec!["a.txt".into(), "b.png".into()])).face(), Some("b.png"));
+        let (film, both) = (of(StashKind::Files(vec!["a.txt".into(), "b.MP4".into()])), of(StashKind::Files(vec!["b.mp4".into(), "c.jpg".into()])));
+        assert_eq!((film.face(), both.face()), (Some("b.MP4"), Some("c.jpg")));
+        assert!(!film.is(Sort::Pictures) && film.is(Sort::Files) && both.is(Sort::Pictures));
         assert!(is_picture(r"C:\a.b\c.PnG") && !is_picture(r"C:\a.png\c") && !is_picture("png"));
     }
     #[test]

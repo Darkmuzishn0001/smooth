@@ -111,7 +111,7 @@ fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<
         Ok(Pixels { w, h, bgra })
     }
 }
-/// Decode a picture file, scaled down so that its longer side is at most `max` (0: as it is).
+/// Decode a picture file, the right way up and scaled down so that its longer side is at most `max` (0: as it is).
 pub fn load(path: &str, max: u32) -> Result<Pixels> {
     unsafe {
         let f = wic()?;
@@ -127,7 +127,7 @@ pub fn load(path: &str, max: u32) -> Result<Pixels> {
             }
         }
         let (_, fr) = best.ok_or(Error::from(E_FAIL))?;
-        copy_out(&f, &fr.cast()?, max)
+        Ok(upright(copy_out(&f, &fr.cast()?, max)?, held(&fr)))
     }
 }
 pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
@@ -136,27 +136,24 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
         let s = f.CreateStream()?;
         s.InitializeFromMemory(bytes)?;
         let d = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
-        copy_out(&f, &d.GetFrame(0)?.cast()?, max)
+        let fr = d.GetFrame(0)?;
+        Ok(upright(copy_out(&f, &fr.cast()?, max)?, held(&fr)))
     }
 }
-/// The same for a photo, the right way up and with its longer side at most `max`. Cameras note how they were held, and leave the turning to whoever shows it.
-pub fn decode_photo(bytes: &[u8], max: u32) -> Result<Pixels> {
-    let held = unsafe {
-        let s = wic()?.CreateStream()?;
-        s.InitializeFromMemory(bytes)?;
-        let d = wic()?.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
-        let mut v = PROPVARIANT::default();
-        // The place for it in a JPEG file. Others have none, or are turned by Windows.
-        let known = d.GetFrame(0)?.GetMetadataQueryReader().and_then(|q| q.GetMetadataByName(w!("/app1/ifd/{ushort=274}"), &mut v));
-        known.ok().and_then(|()| u16::try_from(&v).ok())
-    };
-    let p = decode(bytes, max)?;
-    Ok(match held {
+/// Cameras note how they were held, and leave the turning to whoever shows it.
+fn held(fr: &IWICBitmapFrameDecode) -> Option<u16> {
+    let mut v = PROPVARIANT::default();
+    // The place for it in a JPEG file. Others have none, or are turned by Windows.
+    unsafe { fr.GetMetadataQueryReader().ok()?.GetMetadataByName(w!("/app1/ifd/{ushort=274}"), &mut v).ok()? };
+    u16::try_from(&v).ok()
+}
+fn upright(p: Pixels, held: Option<u16>) -> Pixels {
+    match held {
         Some(6) => turn(&p),
         Some(3) => turn(&turn(&p)),
         Some(8) => turn(&turn(&turn(&p))),
         _ => p,
-    })
+    }
 }
 /// A quarter to the right.
 fn turn(p: &Pixels) -> Pixels {
@@ -394,7 +391,7 @@ mod tests {
             [&out[..2], &note, &out[2..]].concat()
         };
         for (held, size) in [(1, (16, 8)), (3, (16, 8)), (6, (8, 16)), (8, (8, 16))] {
-            let p = decode_photo(&jpeg(held), 0).unwrap();
+            let p = decode(&jpeg(held), 0).unwrap();
             assert_eq!((p.w, p.h), size, "{held}");
         }
     }

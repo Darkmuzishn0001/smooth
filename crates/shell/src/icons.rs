@@ -27,7 +27,7 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(BIG) {
         let big = crate::jobs::BIG;
-        return ours(p, big).or_else(|| image::load(p, big).ok()).or_else(|| apps::preview(p, 256));
+        return ours(p, big).or_else(|| image::load(p, big).ok()).or_else(|| apps::preview(p, big as i32));
     }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();

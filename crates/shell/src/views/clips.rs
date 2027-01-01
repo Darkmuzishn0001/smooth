@@ -7,7 +7,7 @@ use crate::ui::*;
 use smooth_compose::{Align, TextStyle};
 use smooth_core::i18n::{pair, plural, tr};
 use smooth_core::qr::Code;
-use smooth_core::stash::{Sort, StashItem, StashKind};
+use smooth_core::stash::{is_video, Sort, StashItem, StashKind};
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
@@ -389,7 +389,8 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
                     break;
                 }
                 let mut r = a.cut_top(30.0);
-                ui.picture(&IconRef::File(f.clone()), r.cut_left(24.0).center(22.0, 22.0));
+                let of = if is_video(f) { format!("preview:{f}") } else { f.clone() };
+                ui.picture(&IconRef::File(of), r.cut_left(24.0).center(22.0, 22.0));
                 r.cut_left(9.0);
                 ui.p.verbatim(|| ui.text(base(f), r, 12.5, 400, c.text));
             }

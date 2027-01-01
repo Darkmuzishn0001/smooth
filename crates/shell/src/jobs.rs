@@ -284,7 +284,7 @@ pub fn phone_media(link: &Link) {
             Copy::Coming(name) => Msg::PhoneComing(name),
             Copy::Failed => Msg::PhoneFiles(vec![], None),
             Copy::Here(all) => {
-                let seen = if let [one] = &all[..] { std::fs::read(one).ok().filter(|b| b.len() < 60 << 20).and_then(|b| os::image::decode_photo(&b, PHOTO).ok()) } else { None };
+                let seen = if let [one] = &all[..] { std::fs::read(one).ok().filter(|b| b.len() < 60 << 20).and_then(|b| os::image::decode(&b, PHOTO).ok()) } else { None };
                 Msg::PhoneFiles(all.iter().map(|p| p.to_string_lossy().into_owned()).collect(), seen)
             }
         };
