@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="smooth.copy" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
+    <!-- Nothing but a place in the window for sharing: it needs no permission, and nothing of it can be seen elsewhere. -->
+    <application android:label="@string/name" android:icon="@mipmap/icon" android:allowBackup="false" android:hasCode="true">
+        <activity android:name=".Copy" android:exported="true" android:theme="@style/Nothing" android:excludeFromRecents="true" android:noHistory="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".Files" android:authorities="smooth.copy.files" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>
