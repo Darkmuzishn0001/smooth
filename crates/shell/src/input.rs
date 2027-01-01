@@ -99,6 +99,12 @@ enum Goal {
     Pin(Option<String>),
     Open(String),
     Bin,
+    /// To the phone, and into the stash as well.
+    Phone,
+}
+/// The pill and what it opens into are the way to the phone, for whatever can be a file there.
+fn leads_to_phone(what: &What, load: Load) -> bool {
+    matches!(what, What::Island(Island::Pill) | What::Home | What::Player) && matches!(load, Load::Files | Load::Programs | Load::Pictures)
 }
 
 /// A finger, and what it came down on.
@@ -2233,6 +2239,7 @@ impl App {
                 self.point(n, Some((x, y)));
                 drop::hint(self.goal(n, x, y, load).map(|g| match g {
                     Goal::Bin => Hint { does: Does::Move, text: tr("Recycle Bin").into() },
+                    Goal::Phone => Hint { does: Does::Copy, text: tr("Send to phone").into() },
                     Goal::Pin(_) => Hint { does: Does::Link, text: tr("Pin to the bar").into() },
                     Goal::Open(id) => Hint { does: Does::Copy, text: tr("Open with {}").replace("{}", &self.st.app_name(&id)) },
                 }));
@@ -2258,6 +2265,9 @@ impl App {
         let on = place.and_then(|p| self.screens[n].spot(slot, p)).map(|s| &s.0.act);
         if files && matches!(on, Some(Act::Url(to)) if to == crate::views::bar::BIN) {
             return Some(Goal::Bin);
+        }
+        if self.st.cfg.feeds.phone && self.screens[n].surface(slot).is_some_and(|s| leads_to_phone(&s.what, load)) && smooth_platform::phone::wifi::ready() {
+            return Some(Goal::Phone);
         }
         if load == Load::Programs && slot == Slot::Bar(Island::Apps) && !self.st.cfg.bar.locked {
             let s = self.screens[n].surface(slot)?;
@@ -2285,6 +2295,7 @@ impl App {
             self.goal(n, x, y, load)
         });
         self.dragged(h, load, None);
+        let phone = goal == Some(Goal::Phone);
         match goal.filter(|_| !files.is_empty()) {
             Some(Goal::Bin) => return self.recycle(files),
             Some(Goal::Open(id)) => return self.open_files(id, files),
@@ -2293,12 +2304,15 @@ impl App {
                 util::thread("shortcuts", move || link.send(Msg::Dropped(files.iter().map(|f| apps::shortcut(f)).collect(), after)));
                 return self.later(Tick::Unhover, 350);
             }
-            None => {}
+            Some(Goal::Phone) | None => {}
         }
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
+            if phone {
+                self.give_newest();
+            }
         } else if !pictures.is_empty() {
-            crate::jobs::bring(&self.link, pictures, text);
+            crate::jobs::bring(&self.link, pictures, text, phone);
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
             self.keep(StashKind::Text(t));
         }
@@ -2441,6 +2455,14 @@ fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn files_let_go_on_the_pill_are_for_the_phone() {
+        for what in [What::Island(Island::Pill), What::Home, What::Player] {
+            assert!([Load::Files, Load::Programs, Load::Pictures].iter().all(|l| leads_to_phone(&what, *l)));
+            assert!(!leads_to_phone(&what, Load::Text) && !leads_to_phone(&what, Load::Other));
+        }
+        assert!(!leads_to_phone(&What::Island(Island::Apps), Load::Files) && !leads_to_phone(&What::Clips, Load::Files));
+    }
     #[test]
     fn a_whole_window_shows_after_a_rest_and_changes_at_once() {
         assert_eq!(peek_change(None, Some(1), true), Peek::Wait);

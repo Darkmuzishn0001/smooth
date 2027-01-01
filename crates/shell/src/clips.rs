@@ -249,7 +249,7 @@ impl App {
         }
     }
     /// Pictures were dropped on the bar. If none of them could be read, the text that came along is better than nothing.
-    pub fn brought(&mut self, all: Vec<Copied>, text: Option<String>) {
+    pub fn brought(&mut self, all: Vec<Copied>, text: Option<String>, phone: bool) {
         if all.is_empty() {
             if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
                 self.keep(StashKind::Text(t));
@@ -257,6 +257,15 @@ impl App {
         }
         for c in all {
             self.keep_as(c.kind, c.picture);
+            if phone {
+                self.give_newest();
+            }
+        }
+    }
+    /// What has just been kept goes to the phone as well.
+    pub fn give_newest(&mut self) {
+        if let Some(id) = self.st.stash.items.first().map(|i| i.id) {
+            self.give_phone(id);
         }
     }
     /// A download is complete: offer it, to be opened or dragged away.

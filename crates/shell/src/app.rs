@@ -1785,7 +1785,7 @@ impl App {
                 };
             }
             Msg::Copied(c) => self.copied(c),
-            Msg::Brought(all, text) => self.brought(all, text),
+            Msg::Brought(all, text, phone) => self.brought(all, text, phone),
             Msg::Downloaded(d) => self.downloaded(d),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),

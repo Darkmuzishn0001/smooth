@@ -71,8 +71,8 @@ pub enum Msg {
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
-    /// Pictures dropped on the bar that were no files, and the text that came with them.
-    Brought(Vec<Copied>, Option<String>),
+    /// Pictures dropped on the bar that were no files, and the text that came with them. Whether they are for the phone too.
+    Brought(Vec<Copied>, Option<String>, bool),
     Downloaded(os::downloads::Download),
     /// Can Windows read words in pictures?
     Reads(bool),
@@ -254,7 +254,7 @@ pub fn clips(link: &Link) -> Sender<bool> {
     tx
 }
 /// Keep pictures that came as the bytes of a file. Whatever cannot be read is left out.
-pub fn bring(link: &Link, pictures: Vec<Vec<u8>>, text: Option<String>) {
+pub fn bring(link: &Link, pictures: Vec<Vec<u8>>, text: Option<String>, phone: bool) {
     let link = link.clone();
     thread("bring", move || {
         let one = |b: &Vec<u8>| {
@@ -262,7 +262,7 @@ pub fn bring(link: &Link, pictures: Vec<Vec<u8>>, text: Option<String>) {
             // Never a screenshot, whatever was pressed a moment ago.
             keep_picture(&os::image::decode(b, 0).ok()?, png, false)
         };
-        link.send(Msg::Brought(pictures.iter().filter_map(one).collect(), text));
+        link.send(Msg::Brought(pictures.iter().filter_map(one).collect(), text, phone));
     });
 }
 /// Keep new screenshots of the phone.
