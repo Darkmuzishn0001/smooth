@@ -7,27 +7,39 @@ import android.content.ContentProviderClient;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.webkit.MimeTypeMap;
 import com.genymobile.scrcpy.FakeContext;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Runs on the phone, next to the server of scrcpy, which gives it a context. Whenever pictures, videos or other files are
- * copied, it writes them to its output, as `media.rs` reads them. It ends with its input.
+ * copied, it tells so and keeps them open. What is in them it writes to its output only when it is asked to, as `media.rs` does.
+ * It ends with its input.
  */
 public final class Copied {
     /** Nobody waits for more than this. */
@@ -35,6 +47,8 @@ public final class Copied {
     private static final int MOST = 100;
     /** From here on a notification says how far it is, as `media.rs` does on the computer. */
     private static final long LARGE = 10 << 20;
+    /** The longer side of a small picture, about. */
+    private static final int SMALL = 480;
 
     private static final class One {
         String name;
@@ -44,8 +58,12 @@ public final class Copied {
 
     private final Context context = FakeContext.get();
     private final ClipboardManager board = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+    private final ExecutorService teller = Executors.newSingleThreadExecutor();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
-    private final AtomicInteger last = new AtomicInteger();
+    /** What can still be asked for. */
+    private final Map<Integer, List<One>> kept = new ConcurrentHashMap<>();
+    private int last;
+    /** Whoever holds it can write a whole message. */
     private final DataOutputStream out;
     private final String doing;
     private final String done;
@@ -69,11 +87,18 @@ public final class Copied {
         copied.board.addPrimaryClipChangedListener(copied::changed);
         Thread end = new Thread(() -> {
             try {
-                while (System.in.read() >= 0) {
-                    // Nothing is said to us.
+                DataInputStream in = new DataInputStream(System.in);
+                for (;;) {
+                    int what = in.readByte();
+                    int id = in.readInt();
+                    if (what == 'G') {
+                        copied.sender.execute(() -> copied.orEnd(() -> copied.send(id)));
+                    } else {
+                        copied.sender.execute(() -> copied.forget(id));
+                    }
                 }
             } catch (IOException e) {
-                // It is over as well.
+                // It is over.
             }
             copied.notice(-1, true);
             System.exit(0);
@@ -105,7 +130,6 @@ public final class Copied {
             return;
         }
         before = now;
-        int turn = last.incrementAndGet();
         if (uris.isEmpty()) {
             return;
         }
@@ -117,14 +141,37 @@ public final class Copied {
                 all.add(one);
             }
         }
-        sender.execute(() -> {
+        if (all.isEmpty()) {
+            return;
+        }
+        int id = ++last;
+        kept.put(id, all);
+        teller.execute(() -> orEnd(() -> tell(id, all)));
+    }
+
+    private interface Writes {
+        void run() throws IOException;
+    }
+
+    /** Without the computer there is nothing left to do. */
+    private void orEnd(Writes w) {
+        try {
+            w.run();
+        } catch (IOException e) {
+            notice(-1, true);
+            System.exit(1);
+        }
+    }
+
+    private void forget(int id) {
+        List<One> all = kept.remove(id);
+        for (One one : all == null ? new ArrayList<One>() : all) {
             try {
-                send(all, turn);
+                one.file.close();
             } catch (IOException e) {
-                notice(-1, true);
-                System.exit(1);
+                // It is as good as closed.
             }
-        });
+        }
     }
 
     private One open(Uri u) {
@@ -155,6 +202,7 @@ public final class Copied {
         if (one.name == null || one.name.isEmpty()) {
             one.name = "Phone";
         }
+        one.name = one.name.substring(Math.max(0, one.name.length() - 200));
         if (one.name.lastIndexOf('.') <= 0) {
             String end = null;
             try {
@@ -190,52 +238,123 @@ public final class Copied {
         }
     }
 
-    private void send(List<One> all, int turn) throws IOException {
+    private static long total(List<One> all) {
         long total = 0;
-        long done = 0;
         for (One one : all) {
             total = one.size < 0 || total < 0 ? -1 : total + one.size;
         }
+        return total;
+    }
+
+    /** What was copied: its number, how large all of it is (less than nothing: nobody knows), the names, and a small picture. */
+    private void tell(int id, List<One> all) throws IOException {
+        byte[] small = new byte[0];
+        try {
+            small = small(all.get(0));
+        } catch (Throwable e) {
+            // Then it is a file like any other.
+        }
+        synchronized (out) {
+            out.writeByte('C');
+            out.writeInt(id);
+            out.writeLong(total(all));
+            out.writeInt(all.size());
+            for (One one : all) {
+                byte[] name = one.name.getBytes(StandardCharsets.UTF_8);
+                out.writeShort(name.length);
+                out.write(name);
+            }
+            out.writeInt(small.length);
+            out.write(small);
+            out.flush();
+        }
+    }
+
+    private static byte[] small(One one) throws Exception {
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(one.name.substring(one.name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+        if (type == null || one.size <= 0) {
+            return new byte[0];
+        }
+        Bitmap b = null;
+        // All who read it share one place in the file.
+        Os.lseek(one.file.getFileDescriptor(), 0, OsConstants.SEEK_SET);
+        if (type.startsWith("image/")) {
+            AssetFileDescriptor again = new AssetFileDescriptor(one.file.getParcelFileDescriptor().dup(), one.file.getStartOffset(), one.size);
+            b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(() -> again), (d, info, source) -> {
+                int longer = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                d.setTargetSampleSize(Math.max(1, longer / SMALL));
+            });
+        } else if (type.startsWith("video/")) {
+            MediaMetadataRetriever m = new MediaMetadataRetriever();
+            m.setDataSource(one.file.getFileDescriptor(), one.file.getStartOffset(), one.size);
+            b = m.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, SMALL, SMALL);
+            m.release();
+        }
+        ByteArrayOutputStream to = new ByteArrayOutputStream();
+        if (b != null) {
+            b.compress(Bitmap.CompressFormat.JPEG, 85, to);
+        }
+        return to.toByteArray();
+    }
+
+    /** All that is in them: B and the number, P with a piece, F after each file and whether it is whole, E. */
+    private void send(int id) throws IOException {
+        List<One> all = kept.getOrDefault(id, new ArrayList<>());
+        long total = total(all);
+        long done = 0;
+        boolean complete = !all.isEmpty();
         title = all.isEmpty() ? "" : all.get(0).name + (all.size() > 1 ? " +" + (all.size() - 1) : "");
-        out.writeByte('C');
-        out.writeInt(all.size());
-        // Less than nothing: nobody knows.
-        out.writeLong(total);
+        synchronized (out) {
+            out.writeByte('B');
+            out.writeInt(id);
+        }
         byte[] piece = new byte[1 << 16];
         for (One one : all) {
-            out.writeUTF(one.name.length() > 200 ? one.name.substring(one.name.length() - 200) : one.name);
-            out.flush();
-            int end = 0;
-            try (AssetFileDescriptor f = one.file; InputStream in = f.createInputStream()) {
-                for (long sent = 0;;) {
+            boolean whole = false;
+            try (AssetFileDescriptor f = new AssetFileDescriptor(one.file.getParcelFileDescriptor().dup(), one.file.getStartOffset(), one.file.getDeclaredLength())) {
+                try {
+                    Os.lseek(f.getFileDescriptor(), 0, OsConstants.SEEK_SET);
+                } catch (ErrnoException e) {
+                    // It can be read only once.
+                }
+                InputStream in = f.createInputStream();
+                for (long sent = 0; sent <= LARGEST;) {
                     int n;
                     try {
-                        n = turn == last.get() && sent <= LARGEST ? in.read(piece) : -2;
+                        n = in.read(piece);
                     } catch (IOException e) {
-                        n = -2;
-                    }
-                    if (n < 0) {
-                        end = n + 1;
                         break;
                     }
-                    if (n > 0) {
+                    if (n < 0) {
+                        whole = true;
+                        break;
+                    }
+                    synchronized (out) {
+                        out.writeByte('P');
                         out.writeInt(n);
                         out.write(piece, 0, n);
-                        sent += n;
-                        done += n;
-                        if (Math.max(total, done) > LARGE) {
-                            notice(total < 0 ? -1 : (int) Math.min(99, done * 100 / total), false);
-                        }
+                    }
+                    sent += n;
+                    done += n;
+                    if (Math.max(total, done) > LARGE) {
+                        notice(total < 0 ? -1 : (int) Math.min(99, done * 100 / total), false);
                     }
                 }
             }
-            // 0 for the whole file, -1 if it broke off.
-            out.writeInt(end);
+            complete &= whole;
+            synchronized (out) {
+                out.writeByte('F');
+                out.writeBoolean(whole);
+            }
         }
-        // Something else has been copied in the meantime, and this is of no use any more.
-        boolean wanted = turn == last.get();
-        out.writeByte(wanted ? 'E' : 'X');
-        out.flush();
-        notice(wanted ? 100 : -1, true);
+        synchronized (out) {
+            out.writeByte('E');
+            out.flush();
+        }
+        notice(complete ? 100 : -1, true);
+        if (complete) {
+            forget(id);
+        }
     }
 }

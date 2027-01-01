@@ -587,6 +587,7 @@ impl App {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
         }
+        a.lost_on_phone();
         crate::clips::sweep(&a.st.stash);
         a.look();
         a.windows();
@@ -1938,10 +1939,8 @@ impl App {
             }
             Msg::PhoneCopied(t) => self.phone_copied(t),
             Msg::PhoneShot(c) => self.phone_shot(c),
-            Msg::PhoneComing(Some(c)) => self.parcel(FROM_PHONE, &c.name, c.percent),
-            Msg::PhoneComing(None) => self.unpack(FROM_PHONE),
+            Msg::PhoneMedia(c) => self.phone_media(c),
             Msg::Giving(id, percent) => self.parcel(id, "", Some(percent)),
-            Msg::PhoneFiles(all, seen) => self.phone_files(all, seen),
             Msg::Given(id, name, done) => {
                 self.unpack(id);
                 match done {

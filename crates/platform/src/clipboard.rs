@@ -1,9 +1,12 @@
 //! Reading and writing the clipboard. Anything a password manager marks as secret is ignored.
 use crate::image::Pixels;
+use std::cell::RefCell;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::DataExchange::*;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
 use windows::Win32::System::Ole::*;
 use windows::Win32::UI::Shell::*;
@@ -250,13 +253,89 @@ fn named(files: &[String]) -> Vec<u8> {
     b.extend(files.iter().flat_map(|f| f.encode_utf16().chain([0])).chain([0]).flat_map(u16::to_le_bytes));
     b
 }
-/// A picture that is a file: whoever takes files gets it as it is, and everyone else what can be seen in it.
-pub fn write_photo(owner: isize, file: &str, p: &Pixels) -> bool {
-    let Some(_open) = Open::new(owner) else { return false };
-    unsafe {
-        let _ = EmptyClipboard();
+/// For so long whoever pastes waits for what was promised. Windows has it so.
+pub const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+/// Brings files, and says whether they are there.
+pub type Bring = fn(&[String]) -> bool;
+/// Files that are brought only once somebody pastes them.
+struct Promise {
+    files: Vec<String>,
+    bring: Bring,
+}
+impl Promise {
+    /// Windows asks for it on the thread with the window, and whoever pastes waits for that.
+    fn keep(&self, format: u32) {
+        if !(self.bring)(&self.files) {
+            return;
+        }
+        if format == CF_HDROP.0 as u32 {
+            put(format, &named(&self.files));
+        } else if let Ok(p) = crate::image::load(&self.files[0], PHOTO) {
+            put(format, &as_dib(&p));
+        }
     }
-    put(CF_HDROP.0 as u32, &named(&[file.into()])) && put(CF_DIB.0 as u32, &as_dib(p))
+}
+/// The longer side of a photo where it is pasted as a picture. Pasted as a file it is as it was taken.
+const PHOTO: u32 = 4096;
+/// It goes onto the clipboard next.
+static NEXT: Mutex<Option<Promise>> = Mutex::new(None);
+
+/// Put files on the clipboard that are not here yet. A single picture can be pasted as one, too. Programs that keep what is
+/// copied are asked to leave it out: they would fetch it at once.
+pub fn promise(files: Vec<String>, bring: Bring) {
+    // They are brought on a thread of its own, or ours would stand still for as long as that takes.
+    static WINDOW: OnceLock<isize> = OnceLock::new();
+    let h = *WINDOW.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        crate::util::thread("promises", move || unsafe {
+            let instance = GetModuleHandleW(None).map(HINSTANCE::from).unwrap_or_default();
+            let class = w!("Smooth.Promises");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(promises), hInstance: instance, lpszClassName: class, ..Default::default() });
+            let h = CreateWindowExW(Default::default(), class, None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(instance), None);
+            let _ = tx.send(h.map_or(0, crate::util::id));
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).as_bool() {
+                DispatchMessageW(&m);
+            }
+        });
+        rx.recv().unwrap_or(0)
+    });
+    *NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some(Promise { files, bring });
+    unsafe {
+        let _ = PostMessageW(Some(crate::util::hwnd(h)), WM_APP, WPARAM(0), LPARAM(0));
+    }
+}
+extern "system" fn promises(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    thread_local!(static NOW: RefCell<Option<Promise>> = const { RefCell::new(None) });
+    match msg {
+        WM_APP => unsafe {
+            let Some(p) = NEXT.lock().unwrap_or_else(PoisonError::into_inner).take() else { return LRESULT(0) };
+            let Some(_open) = Open::within(crate::util::id(h), 400) else { return LRESULT(0) };
+            let _ = EmptyClipboard();
+            if !leave_out() {
+                return LRESULT(0);
+            }
+            let _ = SetClipboardData(CF_HDROP.0 as u32, None);
+            if p.files.len() == 1 && smooth_core::stash::is_picture(&p.files[0]) {
+                let _ = SetClipboardData(CF_DIB.0 as u32, None);
+            }
+            NOW.set(Some(p));
+        },
+        WM_RENDERFORMAT => NOW.with_borrow(|p| {
+            if let Some(p) = p {
+                p.keep(w.0 as u32);
+            }
+        }),
+        // Something else was copied.
+        WM_DESTROYCLIPBOARD => NOW.set(None),
+        _ => return unsafe { DefWindowProcW(h, msg, w, l) },
+    }
+    LRESULT(0)
+}
+/// Ask all who keep what is copied not to do that now.
+fn leave_out() -> bool {
+    let names = [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")];
+    names.iter().all(|n| put(unsafe { RegisterClipboardFormatW(*n) }, &0u32.to_le_bytes()))
 }
 pub fn write(owner: isize, c: &Clip) -> bool {
     write_as(owner, c, false)
@@ -270,13 +349,9 @@ fn write_as(owner: isize, c: &Clip, secret: bool) -> bool {
     unsafe {
         let Some(_open) = Open::new(owner) else { return false };
         let _ = EmptyClipboard();
-        if secret {
-            for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
-                // Better not copied than kept where nobody expects it.
-                if !put(RegisterClipboardFormatW(name), &0u32.to_le_bytes()) {
-                    return false;
-                }
-            }
+        // Better not copied than kept where nobody expects it.
+        if secret && !leave_out() {
+            return false;
         }
         match c {
             Clip::Text(t) => put(CF_UNICODETEXT.0 as u32, &t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>()),
@@ -331,5 +406,49 @@ mod tests {
         assert_eq!(kept(800), (true, 800));
         assert_eq!(kept(MOST_FILES), (true, 2000));
         assert_eq!(kept(MOST_FILES + 1), (false, 0));
+    }
+    /// On a clipboard of its own, as the one of the user is left alone: the whole process moves there.
+    #[test]
+    #[ignore = "moves the process to another window station; run it by its name"]
+    fn files_are_brought_once_when_they_are_pasted() {
+        use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+        use windows::Win32::System::StationsAndDesktops::*;
+        static ASKED: AtomicU32 = AtomicU32::new(0);
+        fn bring(f: &[String]) -> bool {
+            ASKED.fetch_add(1, Relaxed);
+            if std::path::Path::new(&f[0]).exists() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(std::env::var("SMOOTH_SLOW").ok().and_then(|s| s.parse().ok()).unwrap_or(1)));
+            std::fs::write(&f[0], "here").is_ok()
+        }
+        unsafe {
+            let own = CreateWindowStationW(None, 0, 0x37f, None).unwrap();
+            SetProcessWindowStation(own).unwrap();
+            let desk = CreateDesktopW(w!("trial"), None, None, Default::default(), 0x1ff, None).unwrap();
+            SetThreadDesktop(desk).unwrap();
+        }
+        let file = std::env::temp_dir().join("smooth promise.png").to_string_lossy().into_owned();
+        let reader = reader();
+        assert_ne!(reader, 0);
+        promise(vec![file.clone()], bring);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(has(CF_HDROP.0 as u32) && has(CF_DIB.0 as u32));
+        assert!(read_changed(reader, &mut 0).is_none() && ASKED.load(Relaxed) == 0, "whoever keeps what is copied does not fetch it");
+        let began = std::time::Instant::now();
+        let paste = || {
+            let _open = Open::new(reader).unwrap();
+            let all = unsafe { GetClipboardData(CF_HDROP.0 as u32) }.map(|d| dropped(HDROP(d.0)));
+            println!("{all:?} after {:?}", began.elapsed());
+            all.ok()
+        };
+        // Whoever has given up gets it the next time.
+        while paste().is_none() {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
+        assert_eq!(paste().unwrap(), std::slice::from_ref(&file));
+        assert!(ASKED.load(Relaxed) == 1 || began.elapsed() > PATIENCE);
+        assert!(write(reader, &Clip::Text("else".into())) && !has(CF_HDROP.0 as u32));
+        std::fs::remove_file(file).unwrap();
     }
 }

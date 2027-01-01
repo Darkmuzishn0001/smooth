@@ -117,10 +117,8 @@ pub enum Msg {
     Camera(os::phone::camera::Camera),
     /// Windows has the webcam now, or somebody did not allow that.
     CameraReady(bool),
-    /// So much of something large from its clipboard is here. `None`: it is no longer on its way.
-    PhoneComing(Option<os::phone::media::Coming>),
-    /// They are here. With what can be seen, if it is a single picture. Nothing came if there are none.
-    PhoneFiles(Vec<String>, Option<Pixels>),
+    /// Pictures, videos or other files were copied on the phone, or have come from there.
+    PhoneMedia(os::phone::media::Copy),
     /// This picture was taken of its screen.
     PhoneShot(Copied),
     /// So many percent of these files are on their way there.
@@ -279,25 +277,9 @@ pub fn phone_shots(link: &Link) {
         }
     }));
 }
-/// The longer side of a photo from the phone where it is pasted as a picture. Pasted as a file it is as it was taken.
-const PHOTO: u32 = 4096;
 /// Take the pictures, videos and other files that are copied on the phone.
 pub fn phone_media(link: &Link) {
-    use os::phone::media::Copy;
-    let link = link.clone();
-    let post = move |c| {
-        let m = match c {
-            Copy::Coming(c) => Msg::PhoneComing(Some(c)),
-            Copy::Over => Msg::PhoneComing(None),
-            Copy::Failed => Msg::PhoneFiles(vec![], None),
-            Copy::Here(all) => {
-                let seen = if let [one] = &all[..] { std::fs::read(one).ok().filter(|b| b.len() < 60 << 20).and_then(|b| os::image::decode(&b, PHOTO).ok()) } else { None };
-                Msg::PhoneFiles(all.iter().map(|p| p.to_string_lossy().into_owned()).collect(), seen)
-            }
-        };
-        link.send(m);
-    };
-    os::phone::media::watch([tr("Copying from your phone").into(), tr("Copied from your phone").into()], Arc::new(post));
+    os::phone::media::watch([tr("Copying from your phone").into(), tr("Copied from your phone").into()], link.post(Msg::PhoneMedia));
 }
 /// Put files on the phone.
 pub fn give_phone(link: &Link, id: u64, name: String, files: Vec<String>) {

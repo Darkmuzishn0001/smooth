@@ -390,6 +390,10 @@ impl App {
                     i.pinned ^= true;
                 }
                 self.forget_pictures(vec![]);
+                // What is to stay must be here.
+                if self.st.stash.get(id).is_some_and(|i| i.pinned) {
+                    self.comes_first(id);
+                }
             }
             Act::StashDelete(id) => {
                 let gone = self.st.stash.remove(id);
@@ -700,6 +704,7 @@ impl App {
                         // Our own panel should not be in the picture.
                         std::thread::sleep(Duration::from_millis(350));
                     }
+                    smooth_platform::phone::media::fetch(std::slice::from_ref(&u));
                     launch(&tools, &u);
                 });
             }
@@ -715,6 +720,7 @@ impl App {
                 // How to select a file is different in every program, so another one shows the folder.
                 util::thread("open", move || {
                     vault::lend(&p);
+                    smooth_platform::phone::media::fetch(std::slice::from_ref(&p));
                     match std::path::Path::new(&p).parent().and_then(|d| d.to_str()) {
                         Some(d) if tools.chosen(Tool::Files).is_some() => launch(&tools, d),
                         _ => util::reveal(&p),

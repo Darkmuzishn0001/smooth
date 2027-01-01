@@ -594,6 +594,7 @@ pub struct Parcel {
     pub name: String,
     /// How much is done, if anybody knows.
     pub percent: Option<u8>,
+    pub since: Instant,
     /// Until then the pill comes out for it where the bar is hidden.
     pub new_until: Instant,
 }

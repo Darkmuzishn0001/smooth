@@ -283,6 +283,12 @@ impl Line {
         l.1 = Some(ear);
         Ok(())
     }
+    /// Say something to what is being listened to.
+    pub fn tell(&self, b: &[u8]) {
+        if let Some(s) = &mut self.get().1 {
+            let _ = s.write_all(b);
+        }
+    }
     /// Until there is a phone.
     pub fn wait(&self, turn: u32) -> Result<String> {
         let mut all = devices()?;

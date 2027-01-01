@@ -22,12 +22,14 @@ pub const BIG: &str = "big:";
 pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     // Windows cannot look into the pictures that were copied.
     let ours = |p, max| vault::ours(p).then(|| image::decode(&vault::read(p).ok()?, max).ok()).flatten();
+    // Nor into what is still on the phone.
+    let far = |p| image::decode(&smooth_platform::phone::media::small(p)?, 0).ok();
     if let Some(p) = key.strip_prefix("preview:") {
-        return ours(p, 256).or_else(|| apps::preview(p, 256));
+        return ours(p, 256).or_else(|| apps::preview(p, 256)).or_else(|| far(p));
     }
     if let Some(p) = key.strip_prefix(BIG) {
         let big = crate::jobs::BIG;
-        return ours(p, big).or_else(|| image::load(p, big).ok()).or_else(|| apps::preview(p, big as i32));
+        return ours(p, big).or_else(|| image::load(p, big).ok()).or_else(|| apps::preview(p, big as i32)).or_else(|| far(p));
     }
     if let Some(p) = key.strip_prefix("wall:") {
         return image::load(p, 280).ok();

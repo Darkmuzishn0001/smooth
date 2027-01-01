@@ -237,7 +237,8 @@ Login codes are found by looking at notifications on your computer, stay there, 
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else, encrypted for your Windows account; a picture
 you drag out or open is an ordinary file from then on. The list can be switched off, and
 leaves out what password managers mark as private, and text that looks like an access key. Text goes
-to your phone, and what you copy there comes here with its new screenshots, only if you switch that on. Files from the phone lie in that
+to your phone, and what you copy there comes here with its new screenshots, only if you switch that on. Pictures, videos and other
+files stay on the phone, except for a small preview, until you paste or open them here. Then they lie in that
 folder as they are, for a week. Its camera can be a webcam, and turns on only after you say so each time. AI plan limits come from files T3 Code, the Claude app, Codex and, if you
 switch it on, Orca keep on your computer and from the status line of Claude Code, which you can connect and disconnect in the settings. If you allow it there, Smooth
 also starts Claude Code and Codex now and then, hidden, to ask them how much is left. They use their own sign-in; Smooth never signs in anywhere,

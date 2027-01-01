@@ -20,7 +20,7 @@ use smooth_core::secrets::looks_secret;
 use smooth_core::stash::{is_shot, Picture, Sort, Stash, StashKind};
 use smooth_platform::image::Pixels;
 use smooth_platform::phone::camera::{self, Camera};
-use smooth_platform::phone::{self, files, media, wifi, Phone};
+use smooth_platform::phone::{self, files, media, media::Copy, wifi, Phone};
 use smooth_platform::{apps, clipboard, keys, notify, util, vault, wins};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -159,30 +159,61 @@ impl App {
             self.dirty |= topic::NOTES;
         }
     }
-    /// Files were copied on the phone, and can be pasted here now.
-    pub fn phone_files(&mut self, all: Vec<String>, seen: Option<Pixels>) {
-        self.unpack(FROM_PHONE);
-        if !self.st.cfg.feeds.phone {
-            return;
+    pub fn phone_media(&mut self, c: Copy) {
+        match c {
+            Copy::Offered(_) if !self.st.cfg.feeds.phone => {}
+            Copy::Offered(all) => {
+                let Some(name) = all.first().and_then(|f| std::path::Path::new(f).file_name()) else { return };
+                let name = name.to_string_lossy().into_owned();
+                let name = if all.len() > 1 { format!("{name} +{}", all.len() - 1) } else { name };
+                clipboard::promise(all.clone(), media::fetch);
+                if self.st.cfg.feeds.clipboard {
+                    self.keep(StashKind::Files(all));
+                }
+                self.say(tr("Copied from your phone"), &name);
+            }
+            Copy::Coming(c) => self.parcel(FROM_PHONE, &c.name, c.percent),
+            Copy::Here(all) => {
+                let late = self.st.parcels.iter().any(|p| p.id == FROM_PHONE && p.since.elapsed() + Duration::from_secs(1) > clipboard::PATIENCE);
+                self.unpack(FROM_PHONE);
+                if late {
+                    self.say(tr("Copied from your phone"), tr("Ctrl+V puts it where you want it"));
+                }
+                // There is more to see than the small picture now.
+                self.st.icons.borrow_mut().retain(|k, _| !all.iter().any(|f| k.ends_with(f.as_str())));
+                self.dirty |= topic::LISTS;
+                let kept: Vec<String> = self.st.stash.items.iter().filter(|i| i.pinned).filter_map(|i| if let StashKind::Files(f) = &i.kind { Some(f.clone()) } else { None }).flatten().collect();
+                util::thread("tidy phone", move || media::tidy(&kept));
+            }
+            Copy::Failed => {
+                self.unpack(FROM_PHONE);
+                self.lost_on_phone();
+                self.say(tr("That did not work"), tr("The phone does not hand this over"));
+            }
+            Copy::Gone => {
+                self.unpack(FROM_PHONE);
+                self.lost_on_phone();
+            }
         }
-        let Some(first) = all.first() else {
-            return self.say(tr("That did not work"), tr("The phone does not hand this over"));
-        };
-        let name = std::path::Path::new(first).file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let name = if all.len() > 1 { format!("{name} +{}", all.len() - 1) } else { name };
-        let host = self.link_host();
-        let there = match &seen {
-            Some(p) => clipboard::write_photo(host, first, p),
-            None => clipboard::write(host, &clipboard::Clip::Files(all.clone())),
-        };
-        if self.st.cfg.feeds.clipboard {
-            self.keep(StashKind::Files(all));
+    }
+    /// Files of the phone that never came, and cannot come any more, are of no use in the list.
+    pub fn lost_on_phone(&mut self) {
+        let from = media::folder();
+        let lost = |k: &StashKind| matches!(k, StashKind::Files(f) if !media::waits(f) && f.iter().map(std::path::Path::new).all(|f| f.starts_with(&from) && !f.exists()));
+        let all: Vec<u64> = self.st.stash.items.iter().filter(|i| lost(&i.kind)).map(|i| i.id).collect();
+        for id in all {
+            let gone = self.st.stash.remove(id);
+            self.forget_pictures(gone);
         }
-        if there {
-            self.say(tr("Copied from your phone"), &name);
-        }
-        let kept: Vec<String> = self.st.stash.items.iter().filter(|i| i.pinned).filter_map(|i| if let StashKind::Files(f) = &i.kind { Some(f.clone()) } else { None }).flatten().collect();
-        util::thread("tidy phone", move || media::tidy(&kept));
+    }
+    /// What is still on the phone has to come first. Whether that is so for this item.
+    pub fn comes_first(&mut self, id: u64) -> bool {
+        let Some(StashKind::Files(f)) = self.st.stash.get(id).map(|i| i.kind.clone()).filter(|k| matches!(k, StashKind::Files(f) if media::waits(f))) else { return false };
+        util::thread("from the phone", move || {
+            media::fetch(&f);
+        });
+        self.say(tr("Copying from your phone"), "");
+        true
     }
     pub fn phone_shot(&mut self, c: Copied) {
         if self.st.cfg.feeds.clipboard {
@@ -192,6 +223,9 @@ impl App {
     }
     /// Put the picture or the files of an item on the phone.
     pub fn give_phone(&mut self, id: u64) {
+        if self.comes_first(id) {
+            return;
+        }
         let Some(i) = self.st.stash.get(id) else { return };
         let (name, files) = match &i.kind {
             StashKind::Image(p) => (crate::views::clips::title(i), vec![p.clone()]),
@@ -211,8 +245,9 @@ impl App {
         if let Some(p) = self.st.parcels.iter_mut().find(|p| p.id == id) {
             p.percent = percent;
         } else if !name.is_empty() {
-            let new_until = Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-            let p = Parcel { id, name: name.into(), percent, new_until };
+            let since = Instant::now();
+            let new_until = since + Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+            let p = Parcel { id, name: name.into(), percent, since, new_until };
             crate::uia::announce(self, &format!("{} {name}", p.what()));
             self.st.parcels.push(p);
         }
@@ -465,6 +500,10 @@ impl App {
                 self.to_phone(t);
                 Some(clipboard::Clip::Text(t.clone()))
             }
+            StashKind::Files(f) if media::waits(f) => {
+                clipboard::promise(f.clone(), media::fetch);
+                return true;
+            }
             StashKind::Files(f) => {
                 Some(f.iter().inspect(|f| vault::lend(f)).filter(|f| std::path::Path::new(f).exists()).cloned().collect::<Vec<_>>()).filter(|f| !f.is_empty()).map(clipboard::Clip::Files)
             }
@@ -650,6 +689,9 @@ impl App {
     // Dragging it into another program.
 
     pub fn take_out(&mut self, id: u64, scale: f32) {
+        if self.comes_first(id) {
+            return win::capture(None);
+        }
         let Some(item) = self.st.stash.get(id).cloned() else { return };
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
