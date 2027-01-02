@@ -1208,7 +1208,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         ..Default::default()
     };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30), all_day: None }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

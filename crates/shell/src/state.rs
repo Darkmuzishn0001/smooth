@@ -5,7 +5,7 @@ use smooth_core::agents::{Agent, Maker, Phase};
 use smooth_core::calendars::{self, Day};
 use smooth_core::color::{Color, Contrast, Palette};
 use smooth_core::config::{Agents, Animations, AppsOn, AtRest, Border, Calendar, CalendarApp, Config, Corner, DateShows, Hide, Island, Previews, Profile, Saving, Several, Tool, TrayDrop};
-use smooth_core::date::{countdown, minutes, Date};
+use smooth_core::date::{countdown, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::habits::Habits;
@@ -300,7 +300,8 @@ pub enum Act {
     ChooseIcon(String),
     ResetIcon(String),
     CloseApp(String),
-    EndTask(String),
+    /// All programs of an app, or only that of one window.
+    EndTask(String, Option<isize>),
     EndProcess(u32),
     EndProgram(os::stats::Process),
     Window(isize),
@@ -337,6 +338,8 @@ pub enum Act {
     StashPin(u64),
     StashDelete(u64),
     StashClear,
+    /// Only what the list shows.
+    ClipsClear,
     /// Copy the words in a picture.
     Words(String),
     /// Look at what is selected in the list with all the room there is, or go back to the list.
@@ -1217,11 +1220,19 @@ impl State {
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
     }
+    /// What is currently in a field including any active IME composition (preedit), for live search and filtering.
+    pub fn query(&self, f: Field) -> std::borrow::Cow<'_, str> {
+        match self.drafts.get(&f) {
+            Some(t) if t.composing() => std::borrow::Cow::Owned(t.display_text()),
+            Some(t) => std::borrow::Cow::Borrowed(t.text.as_str()),
+            None => std::borrow::Cow::Borrowed(""),
+        }
+    }
     /// Which of the listed clips to begin with: the one copied last. Those kept for good stand above
     /// it. In a search the best is always the first.
     pub fn newest(&self) -> usize {
         let kept = |id: &u64| self.stash.get(*id).is_some_and(|i| i.pinned);
-        self.clips.iter().position(|id| !kept(id)).filter(|_| self.draft(Field::Clips).trim().is_empty()).unwrap_or(0)
+        self.clips.iter().position(|id| !kept(id)).filter(|_| self.query(Field::Clips).trim().is_empty()).unwrap_or(0)
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
@@ -1249,9 +1260,8 @@ impl State {
         muted.contains(&n.aumid) || !muted.is_empty() && muted.contains(&self.sender(n))
     }
     pub fn sender_of(&self, id: &str, name: &str) -> String {
-        let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
-        let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
-        app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).to_string()
+        let apps: Vec<(&str, &str)> = self.apps.iter().map(|a| (a.id.as_str(), a.name.as_str())).collect();
+        smooth_core::toast::sender(id, name, &apps).to_string()
     }
     /// The list of notifications: the newest of each sender with the others behind it. With one sender there is nothing
     /// to keep apart.
@@ -1350,6 +1360,14 @@ impl State {
         } else {
             all
         }
+    }
+    /// The programs behind the windows of an app, or behind one of them: each window can have its own.
+    pub fn programs(&self, id: &str, window: Option<isize>) -> Vec<u32> {
+        let own = |w: &&os::wins::Win| self.owner.get(&w.hwnd).is_some_and(|o| o == id) && window.is_none_or(|h| h == w.hwnd);
+        let mut pids: Vec<u32> = self.wins.iter().filter(own).map(|w| w.pid).collect();
+        pids.sort_unstable();
+        pids.dedup();
+        pids
     }
     /// The window that a button stands for, if each has its own.
     pub fn one(&self, t: &Task) -> Option<&os::wins::Win> {
@@ -1610,9 +1628,11 @@ impl State {
         let picture = t.windows.iter().find_map(|w| self.badges.get(w)).cloned();
         picture.map(Badge::Picture).or_else(|| number(&t.id).or_else(of_window).map(Badge::Number))
     }
-    /// How far an app is with something; of several windows the one that will take longest.
+    /// How far an app is with something; of several windows the one that will take longest. Less than one per
+    /// cent is nothing to show: a program can say that it is at work and never get anywhere.
     pub fn progress(&self, t: &Task) -> Option<os::tray::Progress> {
-        t.windows.iter().filter_map(|w| self.progress.get(w)).filter(|_| self.cfg.bar.badges).min_by_key(|p| p.percent).copied()
+        let seen = |p: &&os::tray::Progress| self.cfg.bar.badges && (p.percent > 0 || p.pace != os::tray::Pace::Going);
+        t.windows.iter().filter_map(|w| self.progress.get(w)).filter(seen).min_by_key(|p| p.percent).copied()
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
@@ -1636,8 +1656,7 @@ impl State {
     /// What still begins today or within the hour, own events included, in order.
     pub fn coming(&self) -> Vec<(i64, &str)> {
         let events = self.events.iter().filter(|e| !e.all_day).map(|e| (e.start, e.title.as_str()));
-        // Without a time they are kept at midnight.
-        let own = self.own.iter().filter(|e| minutes(e.start) != 0).map(|e| (e.start, e.title.as_str()));
+        let own = self.own.iter().filter(|e| !e.is_all_day()).map(|e| (e.start, e.title.as_str()));
         let end = ((self.now.div_euclid(86_400) + 1) * 86_400 - 1).max(self.now + 3600);
         let mut all: Vec<_> = events.chain(own).filter(|e| (self.now - 300..=end).contains(&e.0)).collect();
         all.sort();
@@ -1719,7 +1738,7 @@ impl State {
         let (a, b) = (day.at(0), day.add(1).at(0));
         let (events, own) = self.planned(day);
         let mut v: Vec<_> = events.map(|(i, e)| (if e.all_day { a } else { e.start }, if e.all_day { b } else { e.end }, e.title.clone(), e.place.clone(), None, e.link.clone(), Some(i))).collect();
-        v.extend(own.map(|(i, e)| (e.start, e.start, e.title.clone(), String::new(), Some(i), None, None)));
+        v.extend(own.map(|(i, e)| (e.start, if e.is_all_day() { b } else { e.start }, e.title.clone(), String::new(), Some(i), None, None)));
         v.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
         v
     }
@@ -2061,7 +2080,7 @@ pub mod tests {
         assert!(st.between_songs(None, false) && !st.between_songs(Some(&track("a", true)), false));
         assert!(!st.between_songs(Some(&paused), false), "the song stays in the pill anyway");
         st.now = Date::new(2026, 12, 24).at(14 * 60 + 30);
-        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 7200 }];
+        st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 7200, all_day: None }];
         assert!(!st.between_songs(Some(&paused), false), "also with an event later on");
         st.agents = Some(vec![Agent { id: "x".into(), title: "x".into(), project: String::new(), run: String::new(), phase: Phase::Approval, by: Maker::T3, within: vec![] }]);
         assert!(st.between_songs(Some(&paused), false));
@@ -2164,6 +2183,11 @@ pub mod tests {
             st.progress(&Task { id: "a".into(), windows: windows.to_vec(), pinned: false }).map(|p| p.percent)
         };
         assert_eq!((of(&[1, 2, 3], true), of(&[1, 2], true), of(&[1], true), of(&[2], false)), (Some(12), Some(98), None, None));
+        // At work, but nothing to show for it yet.
+        st.cfg.bar.badges = true;
+        st.progress = [(4, at(0)), (5, os::tray::Progress { percent: 0, pace: os::tray::Pace::Paused }), (6, at(1))].into();
+        let of = |windows: &[isize]| st.progress(&Task { id: "a".into(), windows: windows.to_vec(), pinned: false }).map(|p| p.percent);
+        assert_eq!((of(&[4]), of(&[5]), of(&[4, 6])), (None, Some(0), Some(1)));
     }
     #[test]
     fn a_pinned_profile_is_known_without_a_window() {
@@ -2188,14 +2212,14 @@ pub mod tests {
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
         }
         assert!(st.agenda(d.add(2)).is_empty());
-        st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60) }).collect();
+        st.own = (0..5).map(|h| OwnEvent { title: "x".into(), start: d.at(h * 60), all_day: None }).collect();
         assert_eq!([st.count(d, 3), st.count(d, 9), st.count(d.add(1), 3), st.count(d.add(2), 3)], [3, 6, 1, 0]);
     }
     #[test]
     fn the_pill_shows_events_of_your_own() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
-        let own = |title: &str, start| OwnEvent { title: title.into(), start };
+        let own = |title: &str, start| OwnEvent { title: title.into(), start, all_day: None };
         st.now = d.at(14 * 60 + 30);
         st.own = vec![own("Later", d.at(16 * 60)), own("Dentist", d.at(15 * 60))];
         assert_eq!(st.pill(0), Pill::Next(d.at(15 * 60), "Dentist".into()));
@@ -2205,5 +2229,25 @@ pub mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+        st.own = vec![OwnEvent { title: "Birthday".into(), start: d.add(1).at(0), all_day: Some(true) }];
+        assert_eq!(st.next_event(), None);
+        // One explicitly timed at midnight does start then.
+        st.own = vec![OwnEvent { title: "Midnight deploy".into(), start: d.add(1).at(0), all_day: Some(false) }];
+        assert_eq!(st.next_event(), Some((d.add(1).at(0), "Midnight deploy")));
+    }
+    #[test]
+    fn query_includes_active_ime_preedit() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        assert_eq!(st.query(Field::Search), "");
+        st.drafts.entry(Field::Search).or_default().set_preedit("zalo", 4);
+        assert_eq!(st.query(Field::Search), "zalo");
+        assert_eq!(st.draft(Field::Search), "");
+        let t = st.drafts.entry(Field::Search).or_default();
+        t.commit_preedit("zalo");
+        t.insert(" ");
+        t.set_preedit("pc", 2);
+        assert_eq!(st.query(Field::Search), "zalo pc");
+        st.drafts.get_mut(&Field::Search).unwrap().preedit = None;
+        assert_eq!(st.query(Field::Search), "zalo ");
     }
 }

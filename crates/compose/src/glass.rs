@@ -5,6 +5,7 @@
 use crate::effect::Effect;
 use crate::gfx::Gfx;
 use crate::parts::Lens;
+use crate::springs::{run, swing};
 use smooth_motion::{Moving, Pair, Path, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -122,6 +123,13 @@ impl Slide {
             start(&c, &self.props, name, a, now)?;
         }
         Ok(())
+    }
+    /// Put it where it was sent, if it should be there by now. See `Glass::settle`.
+    pub fn settle(&self, now: Instant) -> Result<()> {
+        [(h!("x"), &self.x), (h!("y"), &self.y)].into_iter().filter(|(_, a)| a.settled(now)).try_for_each(|(name, a)| {
+            self.props.InsertScalar(name, a.target())?;
+            put(&self.props, name, a.target())
+        })
     }
     /// Something that is only moved by this.
     pub fn carries(&self, v: &ContainerVisual) -> Result<()> {
@@ -769,7 +777,7 @@ pub fn zoom(v: &impl Interface, from: Option<f32>, to: f32, time: Duration) -> R
     }
     a.InsertKeyFrameWithEasingFunction(1.0, to, &ease(&c)?)?;
     a.SetDuration(span(time.max(Duration::from_millis(1))))?;
-    SIDES.iter().try_for_each(|n| v.StartAnimation(n, &a))
+    SIDES.iter().try_for_each(|n| run(&v.cast()?, n, &a))
 }
 
 /// Set one number of something that may be moving, at once. An animation surely takes the place of
@@ -781,7 +789,7 @@ pub fn put(o: &impl Interface, name: &HSTRING, v: f32) -> Result<()> {
     a.InsertKeyFrame(0.0, v)?;
     a.InsertKeyFrame(1.0, v)?;
     a.SetDuration(span(Duration::from_millis(1)))?;
-    o.StartAnimation(name, &a)
+    run(&o, name, &a)
 }
 
 /// Send one number of something to a value: on a spring that starts from where it is, as fast as it
@@ -811,7 +819,7 @@ pub fn go_at(o: &impl Interface, name: &HSTRING, from: Option<f32>, to: f32, on:
         a.SetDelayTime(span(after))?;
         a.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
     }
-    o.StartAnimation(name, &a)
+    swing(&o, name, &a, s, to, after)
 }
 pub fn scale(v: &impl Interface, from: Option<f32>, to: f32, on: Option<Spring>, after: Duration) -> Result<()> {
     SIDES.iter().try_for_each(|n| go(v, n, from, to, on, after))

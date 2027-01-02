@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-camera"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "windows",
  "windows-core",
@@ -139,7 +139,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "miniz_oxide",
  "serde",
@@ -161,11 +161,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.7.1"
+version = "0.7.2"
 
 [[package]]
 name = "smooth-platform"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "smooth-camera",
  "smooth-core",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-rive"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "windows",
  "windows-core",
@@ -185,14 +185,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "serde_json",
  "smooth-compose",
